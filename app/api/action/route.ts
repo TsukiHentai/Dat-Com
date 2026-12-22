@@ -90,6 +90,10 @@ export async function POST(req: NextRequest) {
           })
           .parse(b.value);
         await tx`UPDATE settings SET value=${tx.json(v)} WHERE group_id=${g.id}`;
+        await tx`UPDATE menus SET price=${v.price}, updated_at=now()
+          WHERE group_id=${g.id}
+            AND date >= (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+            AND NOT EXISTS (SELECT 1 FROM orders WHERE orders.menu_id=menus.id)`;
       } else if (b.action === "menu") {
         const items = z
           .array(

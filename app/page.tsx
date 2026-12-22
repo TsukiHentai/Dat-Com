@@ -199,23 +199,31 @@ export default function Home() {
   );
   const groupedMeals = Object.values(
     (data?.orders || [])
-      .flatMap((order) => order.portions)
+      .flatMap((order) => order.portions.map((portion) => ({ order, portion })))
       .reduce(
-        (groups, portion) => {
+        (groups, entry) => {
+          const { order, portion } = entry;
           const key = [...portion.items].sort().join("|") + "|" + portion.note;
           const current = groups[key];
           groups[key] = current
-            ? { ...current, quantity: current.quantity + portion.quantity }
+            ? {
+                ...current,
+                quantity: current.quantity + portion.quantity,
+                people: current.people.includes(order.name)
+                  ? current.people
+                  : [...current.people, order.name],
+              }
             : {
                 names: portion.names || [],
                 quantity: portion.quantity,
                 note: portion.note,
+                people: [order.name],
               };
           return groups;
         },
         {} as Record<
           string,
-          { names: string[]; quantity: number; note: string }
+          { names: string[]; quantity: number; note: string; people: string[] }
         >,
       ),
   );
@@ -1034,7 +1042,9 @@ export default function Home() {
                     {groupedMeals.length ? (
                       groupedMeals.map((meal, index) => (
                         <div className="meal-summary-row" key={index}>
-                          <span>{meal.names.join(" + ")}</span>
+                          <span>
+                            {meal.people.join("+")}: {meal.names.join(" + ")}
+                          </span>
                           <b>×{meal.quantity}</b>
                           {meal.note && <small>{meal.note}</small>}
                         </div>
@@ -1076,24 +1086,6 @@ export default function Home() {
                   {!data.orders.length && (
                     <p className="empty">Chưa có đơn đăng ký cho ngày này.</p>
                   )}
-                  <h3>Tổng theo món · lượt chọn, không phải số suất</h3>
-                  {data.items.map((it) => {
-                    const count = data.orders.reduce(
-                      (n, o) =>
-                        n +
-                        o.portions.reduce(
-                          (v, p) =>
-                            v + (p.items.includes(it.id!) ? p.quantity : 0),
-                          0,
-                        ),
-                      0,
-                    );
-                    return count ? (
-                      <p key={it.id}>
-                        {it.name}: <b>{count} lượt</b>
-                      </p>
-                    ) : null;
-                  })}
                   <h3>Nội dung gửi Zalo</h3>
                   <textarea
                     readOnly
@@ -1194,7 +1186,11 @@ export default function Home() {
                   <details>
                     <summary>Loại trừ người bận / nghỉ phép</summary>
                     {data.members
-                      .filter((m) => m.active)
+                      .filter(
+                        (m) =>
+                          m.active &&
+                          data.orders.some((order) => order.member_id === m.id),
+                      )
                       .map((m) => (
                         <label key={m.id}>
                           <input
