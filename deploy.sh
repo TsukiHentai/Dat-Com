@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$APP_DIR"
-DATA_DIR="${COMTRUA_DATA_DIR:-/home/chineses/Dat-Com-data}"
+DATA_DIR="${COMTRUA_DATA_DIR:-../Dat-Com-data}"
 mkdir -p "$DATA_DIR"
 # Preserve databases created by older deployments before rebuilding standalone.
 if [ ! -e "$DATA_DIR/comtrua-365" ] && [ -e "$APP_DIR/.data/comtrua-365" ]; then

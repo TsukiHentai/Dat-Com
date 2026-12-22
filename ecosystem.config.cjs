@@ -13,7 +13,11 @@ module.exports = {
         NODE_ENV: "production",
         PORT: "3020",
         HOSTNAME: "0.0.0.0",
-        COMTRUA_DATA_DIR: "/home/chineses/Dat-Com-data",
+        COMTRUA_DATA_DIR: require("node:path").resolve(
+          __dirname,
+          "..",
+          "Dat-Com-data",
+        ),
       },
     },
   ],

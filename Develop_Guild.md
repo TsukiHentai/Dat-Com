@@ -6,11 +6,11 @@ Tài liệu vận hành cho AI agent và developer tiếp quản dự án. Mục
 
 - Repository: `https://github.com/TsukiHentai/Dat-Com.git`
 - Nhánh: `main`
-- Server: Ubuntu `192.168.100.30`
-- Thư mục server: `/home/chineses/Dat-Com`
+- Server: Ubuntu server nội bộ (địa chỉ cấu hình riêng, không ghi trong repository public)
+- Thư mục server: `<APP_DIR>`
 - PM2 process: `dat-com`
 - Port riêng: `3020` (`3000` và `3010` thuộc app khác)
-- Database production: PGlite tại `/home/chineses/Dat-Com-data/comtrua-365`
+- Database production: PGlite tại `<DATA_DIR>/comtrua-365`
 - Database production nằm ngoài repository/build; deploy không được xóa hoặc reset thư mục này.
 
 Quy trình: sửa code → chạy checks → commit/push `main` → `auto-sync.cjs` phát hiện trong tối đa 15 giây → `deploy.sh` → build → reload riêng `dat-com`.
@@ -34,7 +34,7 @@ auto-sync.cjs                Poll GitHub main mỗi 15 giây
 
 Browser → Next.js `/api/action` → PostgreSQL hoặc PGlite.
 
-Khi có `DATABASE_URL`, `lib/db.ts` dùng PostgreSQL. Khi không có biến này, server dùng PGlite tại `.data/comtrua-365` và tự chạy schema lần đầu. Production đặt `COMTRUA_DATA_DIR=/home/chineses/Dat-Com-data` để dữ liệu sống ngoài repository/build. Không đưa database key vào client.
+Khi có `DATABASE_URL`, `lib/db.ts` dùng PostgreSQL. Khi không có biến này, server dùng PGlite tại `.data/comtrua-365` và tự chạy schema lần đầu. Production đặt `COMTRUA_DATA_DIR` tới một thư mục dữ liệu riêng ngoài repository/build. Không đưa database key vào client.
 
 Request quan trọng chạy transaction và khóa dòng singleton trong `groups`; unique constraints ngăn menu trùng ngày, order trùng người/ngày và pickup trùng ngày. Group UUID chỉ là chi tiết kỹ thuật nội bộ, không hiển thị hay yêu cầu nhập.
 
@@ -61,7 +61,7 @@ npm run build
 Lần đầu:
 
 ```bash
-cd /home/chineses
+cd <PARENT_DIR>
 git clone https://github.com/TsukiHentai/Dat-Com.git Dat-Com
 cd Dat-Com
 npm ci
@@ -71,7 +71,7 @@ pm2 start auto-sync.cjs --name dat-com-auto-sync
 pm2 save
 ```
 
-`deploy.sh` chỉ thao tác trong `/home/chineses/Dat-Com` và chỉ reload process `dat-com`. Không chạy `pm2 restart all`, không dùng `pkill node`, không reset repository khác.
+`deploy.sh` chỉ thao tác trong thư mục app và chỉ reload process `dat-com`. Không chạy `pm2 restart all`, không dùng `pkill node`, không reset repository khác.
 
 Kiểm tra:
 
@@ -81,7 +81,7 @@ pm2 logs dat-com --lines 100
 curl -I http://127.0.0.1:3020
 ```
 
-Truy cập LAN tại `http://192.168.100.30:3020`. Nếu thêm reverse proxy, tạo location riêng trỏ port 3020.
+Truy cập LAN tại địa chỉ/hostname nội bộ đã cấu hình, cổng 3020. Nếu thêm reverse proxy, tạo location riêng trỏ port 3020.
 
 ## 6. Git rules
 
@@ -93,7 +93,7 @@ Truy cập LAN tại `http://192.168.100.30:3020`. Nếu thêm reverse proxy, t�
 
 ## 7. Backup
 
-PGlite production nằm trong `/home/chineses/Dat-Com-data`; `git reset --hard` và build standalone không ảnh hưởng thư mục này. Không xóa thư mục dữ liệu hoặc backup nếu chưa xác nhận.
+PGlite production nằm trong `<DATA_DIR>`; `git reset --hard` và build standalone không ảnh hưởng thư mục này. Không xóa thư mục dữ liệu hoặc backup nếu chưa xác nhận.
 
 Với PostgreSQL:
 

@@ -9,7 +9,7 @@ const str = z.string().trim().min(1).max(200);
 async function context() {
   const sql = db();
   const [created] =
-    await sql`INSERT INTO groups(name,access_hash,admin_hash) VALUES('CƠM TRƯA 365','shared','shared') ON CONFLICT DO NOTHING RETURNING id`;
+    await sql`INSERT INTO groups(name,access_hash,admin_hash) VALUES('CƠM TRƯA 365',gen_random_uuid()::text,gen_random_uuid()::text) ON CONFLICT DO NOTHING RETURNING id`;
   const [g] = created
     ? [created]
     : await sql`SELECT id,name FROM groups ORDER BY created_at LIMIT 1`;
