@@ -10,8 +10,8 @@ Tài liệu vận hành cho AI agent và developer tiếp quản dự án. Mục
 - Thư mục server: `/home/chineses/Dat-Com`
 - PM2 process: `dat-com`
 - Port riêng: `3020` (`3000` và `3010` thuộc app khác)
-- Database production: PGlite tại `/home/chineses/Dat-Com/.data/comtrua-365`
-- `.data` là runtime data, bị gitignore và phải được giữ qua deploy.
+- Database production: PGlite tại `/home/chineses/Dat-Com-data/comtrua-365`
+- Database production nằm ngoài repository/build; deploy không được xóa hoặc reset thư mục này.
 
 Quy trình: sửa code → chạy checks → commit/push `main` → `auto-sync.cjs` phát hiện trong tối đa 15 giây → `deploy.sh` → build → reload riêng `dat-com`.
 
@@ -34,7 +34,7 @@ auto-sync.cjs                Poll GitHub main mỗi 15 giây
 
 Browser → Next.js `/api/action` → PostgreSQL hoặc PGlite.
 
-Khi có `DATABASE_URL`, `lib/db.ts` dùng PostgreSQL. Khi không có biến này, server dùng PGlite tại `.data/comtrua-365` và tự chạy schema lần đầu. Không đưa database key vào client.
+Khi có `DATABASE_URL`, `lib/db.ts` dùng PostgreSQL. Khi không có biến này, server dùng PGlite tại `.data/comtrua-365` và tự chạy schema lần đầu. Production đặt `COMTRUA_DATA_DIR=/home/chineses/Dat-Com-data` để dữ liệu sống ngoài repository/build. Không đưa database key vào client.
 
 Request quan trọng chạy transaction và khóa dòng singleton trong `groups`; unique constraints ngăn menu trùng ngày, order trùng người/ngày và pickup trùng ngày. Group UUID chỉ là chi tiết kỹ thuật nội bộ, không hiển thị hay yêu cầu nhập.
 
@@ -93,7 +93,7 @@ Truy cập LAN tại `http://192.168.100.30:3020`. Nếu thêm reverse proxy, t�
 
 ## 7. Backup
 
-PGlite nằm trong `.data`; `git reset --hard` không xóa thư mục ignored này. Không xóa `.data` trên server nếu chưa backup.
+PGlite production nằm trong `/home/chineses/Dat-Com-data`; `git reset --hard` và build standalone không ảnh hưởng thư mục này. Không xóa thư mục dữ liệu hoặc backup nếu chưa xác nhận.
 
 Với PostgreSQL:
 

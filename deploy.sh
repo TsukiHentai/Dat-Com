@@ -2,6 +2,15 @@
 set -Eeuo pipefail
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$APP_DIR"
+DATA_DIR="${COMTRUA_DATA_DIR:-/home/chineses/Dat-Com-data}"
+mkdir -p "$DATA_DIR"
+# Preserve databases created by older deployments before rebuilding standalone.
+if [ ! -e "$DATA_DIR/comtrua-365" ] && [ -e "$APP_DIR/.data/comtrua-365" ]; then
+  cp -a "$APP_DIR/.data/comtrua-365" "$DATA_DIR/comtrua-365"
+fi
+if [ ! -e "$DATA_DIR/comtrua-365" ] && [ -e "$APP_DIR/.next/standalone/.data/comtrua-365" ]; then
+  cp -a "$APP_DIR/.next/standalone/.data/comtrua-365" "$DATA_DIR/comtrua-365"
+fi
 git fetch --prune origin
 git reset --hard origin/main
 npm ci
