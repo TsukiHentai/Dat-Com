@@ -1090,6 +1090,20 @@ export default function Home() {
                       >
                         {o.paid ? "✓ Đã trả" : "Chưa trả"}
                       </button>
+                      <button
+                        className="danger-button"
+                        disabled={!data.admin || busy}
+                        onClick={() => {
+                          if (confirm(`Xóa suất cơm của ${o.name}?`))
+                            void run(
+                              "delete-order",
+                              { id: o.id },
+                              "Đã xóa suất cơm",
+                            );
+                        }}
+                      >
+                        Xóa
+                      </button>
                     </div>
                   ))}
                   {!data.orders.length && (

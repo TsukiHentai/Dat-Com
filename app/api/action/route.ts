@@ -130,7 +130,11 @@ export async function POST(req: NextRequest) {
             await tx`INSERT INTO menu_items(menu_id,name,category,position,price,sold_out) VALUES(${id},${item.name},${item.category},${i + 1},${item.price},${item.sold_out})`;
       } else {
         if (!menu) throw Error("Chưa có thực đơn");
-        if (b.action === "order" || b.action === "cancel") {
+        if (b.action === "delete-order") {
+          const [deleted] =
+            await tx`DELETE FROM orders WHERE id=${uuid.parse(b.id)} AND menu_id=${menu.id} RETURNING id`;
+          if (!deleted) throw Error("Không tìm thấy suất cơm");
+        } else if (b.action === "order" || b.action === "cancel") {
           if (menu.status !== "open") throw Error("Đơn hôm nay đã được chốt");
           let member: string;
           if (b.memberName) {

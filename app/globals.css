@@ -742,6 +742,16 @@ header {
 .order-row button {
   font-size: 10px;
 }
+.order-row .danger-button {
+  color: #b64d3c;
+  border-color: #f0c9c0;
+  background: #fff8f6;
+}
+.order-row .danger-button:hover {
+  color: #fff;
+  border-color: #c75b48;
+  background: #c75b48;
+}
 .more-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
