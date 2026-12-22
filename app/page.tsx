@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   Utensils,
   ClipboardList,
@@ -108,6 +108,10 @@ export default function Home() {
     [rot, setRot] = useState(0),
     [spinning, setSpinning] = useState(false),
     [now, setNow] = useState(() => Date.now());
+  const dateRef = useRef(date);
+  useEffect(() => {
+    dateRef.current = date;
+  }, [date]);
   const api = useCallback(
     async (action: string, body: object = {}) => {
       const r = await fetch("/api/action", {
@@ -122,8 +126,10 @@ export default function Home() {
     [date],
   );
   const refresh = useCallback(async () => {
+    const requestedDate = date;
     try {
       const v = await api("state");
+      if (dateRef.current !== requestedDate) return;
       setData((previous) =>
         previous && document.activeElement?.closest("[data-settings]")
           ? { ...v, settings: previous.settings }
@@ -133,7 +139,7 @@ export default function Home() {
     } catch (e) {
       setError((e as Error).message);
     }
-  }, [api]);
+  }, [api, date]);
   useEffect(() => {
     const saved = localStorage.getItem("member");
     if (saved) queueMicrotask(() => setMember(saved));
@@ -420,6 +426,11 @@ export default function Home() {
                   value={date}
                   onChange={(e) => {
                     setDate(e.target.value);
+                    setData((previous) =>
+                      previous
+                        ? { ...previous, menu: null, items: [], orders: [] }
+                        : previous,
+                    );
                     setCart([]);
                     setSelected([]);
                     setSpin(null);
