@@ -495,6 +495,21 @@ export default function Home() {
                             )
                           : data.settings.cutoff}
                       </span>
+                      {data.menu && closed && (
+                        <button
+                          className="reopen-button"
+                          disabled={busy}
+                          onClick={() =>
+                            void run(
+                              "status",
+                              { status: "open" },
+                              "Đã mở lại đăng ký thêm 1 giờ",
+                            )
+                          }
+                        >
+                          Mở lại thêm 1 giờ
+                        </button>
+                      )}
                     </div>
                   </section>
                   <div className="order-layout">

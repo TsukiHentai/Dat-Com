@@ -188,9 +188,22 @@ export async function POST(req: NextRequest) {
                 await tx`INSERT INTO order_portion_items(portion_id,item_id,name) VALUES(${v.id},${itemId},${p.names?.[i] || ""})`;
             }
           }
-        } else if (b.action === "status")
-          await tx`UPDATE menus SET status=${z.enum(["open", "closed", "sent", "picking", "received", "completed"]).parse(b.status)} WHERE id=${menu.id}`;
-        else if (b.action === "paid") {
+        } else if (b.action === "status") {
+          const nextStatus = z
+            .enum([
+              "open",
+              "closed",
+              "sent",
+              "picking",
+              "received",
+              "completed",
+            ])
+            .parse(b.status);
+          if (nextStatus === "open")
+            await tx`UPDATE menus SET status='open',cutoff=CASE WHEN cutoff<=now() THEN now()+interval '1 hour' ELSE cutoff END,updated_at=now() WHERE id=${menu.id}`;
+          else
+            await tx`UPDATE menus SET status=${nextStatus},updated_at=now() WHERE id=${menu.id}`;
+        } else if (b.action === "paid") {
           const [o] =
             await tx`UPDATE orders SET paid=${!!b.paid} WHERE id=${uuid.parse(b.id)} AND menu_id=${menu.id} RETURNING id`;
           if (!o) throw Error("Không tìm thấy đơn");
