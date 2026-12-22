@@ -879,7 +879,7 @@ header {
     transform: translateY(0);
   }
 }
-.main > * {
+main > * {
   animation: page-enter 0.45s ease both;
 }
 .card {
