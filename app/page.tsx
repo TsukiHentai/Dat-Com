@@ -198,6 +198,28 @@ export default function Home() {
         ),
     0,
   );
+  const groupedMeals = Object.values(
+    (data?.orders || [])
+      .flatMap((order) => order.portions)
+      .reduce(
+        (groups, portion) => {
+          const key = [...portion.items].sort().join("|") + "|" + portion.note;
+          const current = groups[key];
+          groups[key] = current
+            ? { ...current, quantity: current.quantity + portion.quantity }
+            : {
+                names: portion.names || [],
+                quantity: portion.quantity,
+                note: portion.note,
+              };
+          return groups;
+        },
+        {} as Record<
+          string,
+          { names: string[]; quantity: number; note: string }
+        >,
+      ),
+  );
   const candidates =
     spin?.candidates ||
     data?.members.filter(
@@ -981,6 +1003,20 @@ export default function Home() {
                           </option>
                         ))}
                       </select>
+                    )}
+                  </div>
+                  <div className="meal-summary card">
+                    <h3>Tổng hợp theo suất giống nhau</h3>
+                    {groupedMeals.length ? (
+                      groupedMeals.map((meal, index) => (
+                        <div className="meal-summary-row" key={index}>
+                          <span>{meal.names.join(" + ")}</span>
+                          <b>×{meal.quantity}</b>
+                          {meal.note && <small>{meal.note}</small>}
+                        </div>
+                      ))
+                    ) : (
+                      <p className="muted">Chưa có suất nào.</p>
                     )}
                   </div>
                   {data.orders.map((o) => (
