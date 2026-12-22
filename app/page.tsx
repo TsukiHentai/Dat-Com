@@ -95,7 +95,7 @@ export default function Home() {
     [cart, setCart] = useState<Portion[]>([]);
   const [raw, setRaw] = useState(""),
     [draft, setDraft] = useState<Item[]>([]),
-    [price, setPrice] = useState(35000),
+    [price, setPrice] = useState(40000),
     [cutoff, setCutoff] = useState("10:30"),
     [names, setNames] = useState(""),
     [excluded, setExcluded] = useState<string[]>([]),
@@ -239,7 +239,7 @@ export default function Home() {
     [];
   function editMenu() {
     setDraft(data?.items || []);
-    setPrice(data?.menu?.price || data?.settings.price || 35000);
+    setPrice(data?.menu?.price || data?.settings.price || 40000);
     setCutoff(data?.settings.cutoff || "10:30");
     setTab("Menu hôm nay");
   }

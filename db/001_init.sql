@@ -3,7 +3,7 @@ CREATE TABLE IF NOT EXISTS groups(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
 CREATE TABLE IF NOT EXISTS sessions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), group_id uuid NOT NULL REFERENCES groups, admin boolean NOT NULL DEFAULT false, expires_at timestamptz NOT NULL DEFAULT now()+interval '30 days');
 CREATE TABLE IF NOT EXISTS auth_attempts(key text PRIMARY KEY, attempts int NOT NULL DEFAULT 0, reset_at timestamptz NOT NULL DEFAULT now()+interval '15 minutes');
 CREATE TABLE IF NOT EXISTS members(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),group_id uuid NOT NULL REFERENCES groups,name text NOT NULL,avatar text,active boolean DEFAULT true,eligible boolean DEFAULT true,created_at timestamptz DEFAULT now(), UNIQUE(group_id,name));
-CREATE TABLE IF NOT EXISTS settings(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),group_id uuid UNIQUE NOT NULL REFERENCES groups,value jsonb NOT NULL DEFAULT '{"price":35000,"cutoff":"10:30","maxItems":3,"payment":true}');
+CREATE TABLE IF NOT EXISTS settings(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),group_id uuid UNIQUE NOT NULL REFERENCES groups,value jsonb NOT NULL DEFAULT '{"price":40000,"cutoff":"10:30","maxItems":3,"payment":true}');
 CREATE TABLE IF NOT EXISTS menus(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),group_id uuid NOT NULL REFERENCES groups,date date NOT NULL,cutoff timestamptz NOT NULL,status text NOT NULL DEFAULT 'open',price integer NOT NULL CHECK(price>=0),created_at timestamptz DEFAULT now(),updated_at timestamptz DEFAULT now(),UNIQUE(group_id,date));
 CREATE TABLE IF NOT EXISTS menu_items(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),menu_id uuid NOT NULL REFERENCES menus,name text NOT NULL,category text NOT NULL,position int NOT NULL,price integer CHECK(price>=0),sold_out boolean DEFAULT false,active boolean DEFAULT true);
 CREATE TABLE IF NOT EXISTS orders(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),menu_id uuid NOT NULL REFERENCES menus,member_id uuid NOT NULL REFERENCES members,session_id uuid NOT NULL REFERENCES sessions,portions jsonb NOT NULL,paid boolean DEFAULT false,late boolean NOT NULL DEFAULT false,created_at timestamptz DEFAULT now(),updated_at timestamptz DEFAULT now(),UNIQUE(menu_id,member_id));
@@ -20,6 +20,8 @@ DO $$ BEGIN
  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='members' AND column_name='avatar') THEN ALTER TABLE members ADD COLUMN avatar text; END IF;
  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='orders' AND column_name='late') THEN ALTER TABLE orders ADD COLUMN late boolean NOT NULL DEFAULT false; END IF;
 END $$;
+UPDATE settings SET value=jsonb_set(value,'{price}','40000'::jsonb)
+WHERE value->>'price'='35000';
 CREATE INDEX IF NOT EXISTS orders_menu ON orders(menu_id);
 CREATE INDEX IF NOT EXISTS members_group ON members(group_id);
 DO $$ DECLARE t text; BEGIN FOREACH t IN ARRAY ARRAY['groups','sessions','auth_attempts','members','settings','menus','menu_items','orders','order_portions','order_portion_items','spin_history','pickup_history','payments','activity_logs','menu_revisions'] LOOP EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY',t); END LOOP; END $$;
