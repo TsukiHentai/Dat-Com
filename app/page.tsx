@@ -227,16 +227,14 @@ export default function Home() {
         >,
       ),
   );
-  const candidates =
+  const candidates = (
     spin?.candidates ||
     data?.members.filter(
       (m) =>
-        m.active &&
-        m.eligible &&
-        !excluded.includes(m.id) &&
-        data.orders.some((o) => o.member_id === m.id),
+        m.active && m.eligible && data.orders.some((o) => o.member_id === m.id),
     ) ||
-    [];
+    []
+  ).filter((m) => !excluded.includes(m.id));
   function editMenu() {
     setDraft(data?.items || []);
     setPrice(data?.menu?.price || data?.settings.price || 40000);
