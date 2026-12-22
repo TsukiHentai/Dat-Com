@@ -133,9 +133,46 @@ label input,
 label select {
   margin-top: 8px;
 }
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, #7b837a 50%),
+    linear-gradient(135deg, #7b837a 50%, transparent 50%);
+  background-position:
+    calc(100% - 17px) 50%,
+    calc(100% - 12px) 50%;
+  background-size:
+    5px 5px,
+    5px 5px;
+  background-repeat: no-repeat;
+}
 input[type="checkbox"] {
-  width: auto;
-  margin-right: 7px;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  margin: 0 8px 0 0;
+  flex: 0 0 18px;
+  border: 1.5px solid #cfd5ca;
+  border-radius: 5px;
+  background: #fff;
+  vertical-align: -4px;
+  transition:
+    background 0.18s ease,
+    border-color 0.18s ease,
+    transform 0.18s ease;
+}
+input[type="checkbox"]:hover {
+  border-color: #f97316;
+}
+input[type="checkbox"]:checked {
+  border-color: #f97316;
+  background: #f97316;
+  box-shadow: inset 0 0 0 3px #fff;
+}
+input[type="checkbox"]:active {
+  transform: scale(0.9);
 }
 h1 {
   font-size: 30px;
@@ -754,17 +791,22 @@ header {
     0 12px 40px #795d3320;
   transition: transform 6s cubic-bezier(0.12, 0.75, 0.17, 1);
   position: relative;
+  animation: wheel-breathe 4s ease-in-out infinite;
 }
 .wheel > span {
   position: absolute;
-  top: 8px;
+  top: 50%;
   left: 50%;
   font-size: 10px;
-  width: 85px;
+  width: 92px;
+  text-align: center;
   white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
   color: white;
   font-weight: 700;
+  z-index: 1;
+  pointer-events: none;
 }
 .wheel-center {
   position: absolute;
@@ -782,6 +824,11 @@ header {
   max-width: 400px;
   margin: 25px auto;
   text-align: left;
+}
+.wheel-participants {
+  margin: -5px auto 18px;
+  color: #7b837a;
+  font-size: 11px;
 }
 .wheel-panel details label {
   display: inline-block;
@@ -808,6 +855,53 @@ header {
   border-radius: 10px;
   margin-bottom: 15px;
   font-size: 12px;
+}
+@keyframes wheel-breathe {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px #ddd,
+      0 12px 40px #795d3320;
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px #f4b477,
+      0 14px 48px #f9731628;
+  }
+}
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.main > * {
+  animation: page-enter 0.45s ease both;
+}
+.card {
+  transition:
+    transform 0.22s ease,
+    box-shadow 0.22s ease,
+    border-color 0.22s ease;
+}
+.card:hover {
+  border-color: #f1d4b8;
+  box-shadow: 0 12px 30px #795d3312;
+}
+button:active:not(:disabled) {
+  transform: translateY(1px) scale(0.98);
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 .toast {
   position: fixed;

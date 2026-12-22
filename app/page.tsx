@@ -1136,8 +1136,7 @@ export default function Home() {
                         <span
                           key={m.id}
                           style={{
-                            transform: `translateX(-50%) rotate(${((i + 0.5) * 360) / candidates.length}deg)`,
-                            transformOrigin: "50% 145px",
+                            transform: `translate(-50%, -50%) rotate(${((i + 0.5) * 360) / candidates.length}deg) translateY(-128px) rotate(${-((i + 0.5) * 360) / candidates.length}deg)`,
                           }}
                         >
                           {m.name}
@@ -1148,6 +1147,11 @@ export default function Home() {
                       </div>
                     </div>
                   </div>
+                  <p className="wheel-participants">
+                    {candidates.length
+                      ? `${candidates.length} người tham gia: ${candidates.map((m) => m.name).join(" · ")}`
+                      : "Chưa có người đăng ký hôm nay"}
+                  </p>
                   <button
                     className="primary"
                     disabled={busy || spinning || !data.admin}
