@@ -1,0 +1,60 @@
+import {NextRequest,NextResponse} from 'next/server';
+import {randomInt} from 'node:crypto';
+import {cookies} from 'next/headers';
+import {z} from 'zod';
+import {db} from '../../../lib/db';
+
+const uuid=z.uuid(); const str=z.string().trim().min(1).max(200);
+async function context(){
+ const sql=db();
+ const [created]=await sql`INSERT INTO groups(name,access_hash,admin_hash) VALUES('CƠM TRƯA 365','shared','shared') ON CONFLICT DO NOTHING RETURNING id`;
+ const [g]=created?[created]:await sql`SELECT id,name FROM groups ORDER BY created_at LIMIT 1`;
+ const jar=await cookies(); let sid=jar.get('lunch-session')?.value || '';
+ if(!sid||!uuid.safeParse(sid).success){const [s]=await sql`INSERT INTO sessions(group_id,admin) VALUES(${g.id},true) RETURNING id`;sid=s.id;jar.set('lunch-session',sid,{httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'lax',path:'/',maxAge:2592000});}
+ await sql`INSERT INTO settings(group_id) VALUES(${g.id}) ON CONFLICT(group_id) DO NOTHING`; return {sql,g,sid};
+}
+export async function POST(req:NextRequest){try{
+ const b=await req.json();const {sql,g,sid}=await context();const date=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).parse(b.date);
+ const result=await sql.begin(async tx=>{
+  await tx`SELECT id FROM groups WHERE id=${g.id} FOR UPDATE`;
+  const [menu]=await tx`SELECT * FROM menus WHERE group_id=${g.id} AND date=${date}`;
+  if(b.action==='state'){
+   const [settings]=await tx`SELECT value FROM settings WHERE group_id=${g.id}`;
+   const members=await tx`SELECT m.*,count(p.id)::int AS trips FROM members m LEFT JOIN pickup_history p ON p.member_id=m.id WHERE m.group_id=${g.id} GROUP BY m.id ORDER BY m.name`;
+   const items=menu?await tx`SELECT * FROM menu_items WHERE menu_id=${menu.id} AND active ORDER BY position`:[];
+   const orders=menu?await tx`SELECT o.id,o.member_id,o.portions,o.paid,o.created_at,m.name,true AS editable FROM orders o JOIN members m ON m.id=o.member_id WHERE menu_id=${menu.id} ORDER BY o.created_at`:[];
+   const history=await tx`SELECT p.*,m.name,me.date FROM pickup_history p JOIN members m ON m.id=p.member_id JOIN menus me ON me.id=p.menu_id WHERE me.group_id=${g.id} ORDER BY me.date DESC LIMIT 100`;
+   const reports=await tx`SELECT me.date,m.name,o.portions,o.paid FROM orders o JOIN menus me ON me.id=o.menu_id JOIN members m ON m.id=o.member_id WHERE me.group_id=${g.id} ORDER BY me.date DESC LIMIT 5000`;
+   return {group:{id:g.id,name:'CƠM TRƯA 365'},settings:settings.value,admin:true,members,menu,items,orders,history,reports};
+  }
+  if(b.action==='members'){for(const name of z.array(str).max(100).parse(b.names))await tx`INSERT INTO members(group_id,name) VALUES(${g.id},${name}) ON CONFLICT DO NOTHING`;}
+  else if(b.action==='member')await tx`UPDATE members SET active=${!!b.active},eligible=${!!b.eligible},name=${str.parse(b.name)} WHERE id=${uuid.parse(b.id)} AND group_id=${g.id}`;
+  else if(b.action==='settings'){const v=z.object({price:z.number().int().min(0).max(10000000),cutoff:z.string().regex(/^\d{2}:\d{2}$/),maxItems:z.number().int().min(1).max(20),payment:z.boolean()}).parse(b.value);await tx`UPDATE settings SET value=${tx.json(v)} WHERE group_id=${g.id}`;}
+  else if(b.action==='menu'){
+   const items=z.array(z.object({id:uuid.optional(),name:str,category:str,price:z.number().int().min(0).nullable(),sold_out:z.boolean()})).min(1).max(100).parse(b.items);const price=z.number().int().min(0).max(10000000).parse(b.price);const cutoff=z.string().regex(/^\d{2}:\d{2}$/).parse(b.cutoff);let id=menu?.id;
+   if(menu){await tx`INSERT INTO menu_revisions(menu_id,content) SELECT ${id},coalesce(jsonb_agg(menu_items),'[]') FROM menu_items WHERE menu_id=${id}`;await tx`UPDATE menu_items SET active=false WHERE menu_id=${id}`;await tx`UPDATE menus SET price=${price},cutoff=${date+'T'+cutoff+':00+07:00'} WHERE id=${id}`;}
+   else{const [v]=await tx`INSERT INTO menus(group_id,date,price,cutoff) VALUES(${g.id},${date},${price},${date+'T'+cutoff+':00+07:00'}) ON CONFLICT(group_id,date) DO UPDATE SET updated_at=now() RETURNING id`;id=v.id;}
+   for(const [i,item] of items.entries())if(item.id)await tx`UPDATE menu_items SET name=${item.name},category=${item.category},price=${item.price},sold_out=${item.sold_out},position=${i+1},active=true WHERE id=${item.id} AND menu_id=${id}`;else await tx`INSERT INTO menu_items(menu_id,name,category,position,price,sold_out) VALUES(${id},${item.name},${item.category},${i+1},${item.price},${item.sold_out})`;
+  } else {
+   if(!menu)throw Error('Chưa có thực đơn');
+   if(b.action==='order'||b.action==='cancel'){
+    if(menu.status!=='open'||new Date(menu.cutoff).getTime()<=Date.now())throw Error('Đã hết thời gian đặt cơm');
+    let member:string;
+    if(b.memberName){const [created]=await tx`INSERT INTO members(group_id,name) VALUES(${g.id},${str.parse(b.memberName)}) ON CONFLICT(group_id,name) DO UPDATE SET active=true RETURNING id`;member=created.id;}
+    else member=uuid.parse(b.member);
+    const [m]=await tx`SELECT id FROM members WHERE id=${member} AND group_id=${g.id} AND active`;if(!m)throw Error('Thành viên không hợp lệ');
+    if(b.action==='cancel')await tx`DELETE FROM orders WHERE menu_id=${menu.id} AND member_id=${member}`;else{
+     const portions=z.array(z.object({items:z.array(uuid).min(1).max(20),quantity:z.number().int().min(1).max(100),note:z.string().max(500)})).min(1).max(30).parse(b.portions);const [settings]=await tx`SELECT value FROM settings WHERE group_id=${g.id}`;const available=await tx`SELECT * FROM menu_items WHERE menu_id=${menu.id} AND active AND NOT sold_out`;
+     const priced=portions.map(p=>{if(new Set(p.items).size!==p.items.length||p.items.length>settings.value.maxItems)throw Error('Số món vượt giới hạn');const chosen=p.items.map(id=>available.find(i=>i.id===id));if(chosen.some(i=>!i))throw Error('Món không còn phục vụ');return {...p,price:Math.max(menu.price,...chosen.map(i=>i!.price||0)),names:chosen.map(i=>i!.name)};});
+     const [o]=await tx`INSERT INTO orders(menu_id,member_id,session_id,portions) VALUES(${menu.id},${member},${sid},${tx.json(priced)}) ON CONFLICT(menu_id,member_id) DO UPDATE SET portions=excluded.portions,session_id=excluded.session_id,updated_at=now() RETURNING id`;await tx`DELETE FROM order_portions WHERE order_id=${o.id}`;
+     for(const p of priced){const [v]=await tx`INSERT INTO order_portions(order_id,quantity,price,note) VALUES(${o.id},${p.quantity},${p.price},${p.note}) RETURNING id`;for(const [i,itemId] of p.items.entries())await tx`INSERT INTO order_portion_items(portion_id,item_id,name) VALUES(${v.id},${itemId},${p.names?.[i]||''})`;}
+    }
+   } else if(b.action==='status')await tx`UPDATE menus SET status=${z.enum(['open','closed','sent','picking','received','completed']).parse(b.status)} WHERE id=${menu.id}`;
+   else if(b.action==='paid'){const [o]=await tx`UPDATE orders SET paid=${!!b.paid} WHERE id=${uuid.parse(b.id)} AND menu_id=${menu.id} RETURNING id`;if(!o)throw Error('Không tìm thấy đơn');await tx`INSERT INTO payments(order_id,paid,confirmed_by) VALUES(${o.id},${!!b.paid},${sid})`;}
+   else if(b.action==='spin'){if(menu.status==='open'&&new Date(menu.cutoff).getTime()>Date.now())throw Error('Hãy chốt đơn trước khi quay');const excluded=z.array(uuid).parse(b.excluded||[]);const pool=await tx`SELECT m.id,m.name,count(p.id)::int AS trips FROM members m LEFT JOIN pickup_history p ON p.member_id=m.id WHERE m.group_id=${g.id} AND m.active AND m.eligible AND m.id IN(SELECT member_id FROM orders WHERE menu_id=${menu.id}) GROUP BY m.id`;const candidates=pool.filter(m=>!excluded.includes(m.id));if(!candidates.length)throw Error('Không có ứng viên hợp lệ');const min=Math.min(...candidates.map(m=>m.trips));const fair=candidates.filter(m=>m.trips===min);const winner=fair[randomInt(fair.length)];const [spin]=await tx`INSERT INTO spin_history(menu_id,member_id,candidates,reason) VALUES(${menu.id},${winner.id},${tx.json(candidates)},${z.string().max(500).parse(b.reason||'')}) RETURNING id`;return {spin:spin.id,winner,candidates};}
+   else if(b.action==='confirm'){const [spin]=await tx`SELECT * FROM spin_history WHERE id=${uuid.parse(b.spin)} AND menu_id=${menu.id}`;if(!spin)throw Error('Kết quả không hợp lệ');await tx`INSERT INTO pickup_history(menu_id,spin_id,member_id,confirmed_by) VALUES(${menu.id},${spin.id},${spin.member_id},${sid}) ON CONFLICT(menu_id) DO NOTHING`;}
+   else throw Error('Thao tác không hợp lệ');
+  }
+  await tx`INSERT INTO activity_logs(group_id,session_id,action) VALUES(${g.id},${sid},${b.action})`;return {ok:true};
+ });return NextResponse.json(result);
+ }catch(e){console.error(e);return NextResponse.json({error:e instanceof Error?e.message:'Không thể xử lý yêu cầu'},{status:400});}}
