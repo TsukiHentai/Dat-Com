@@ -2,7 +2,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 CREATE TABLE IF NOT EXISTS groups(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text NOT NULL UNIQUE, access_hash text NOT NULL, admin_hash text NOT NULL, created_at timestamptz DEFAULT now());
 CREATE TABLE IF NOT EXISTS sessions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), group_id uuid NOT NULL REFERENCES groups, admin boolean NOT NULL DEFAULT false, expires_at timestamptz NOT NULL DEFAULT now()+interval '30 days');
 CREATE TABLE IF NOT EXISTS auth_attempts(key text PRIMARY KEY, attempts int NOT NULL DEFAULT 0, reset_at timestamptz NOT NULL DEFAULT now()+interval '15 minutes');
-CREATE TABLE IF NOT EXISTS members(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),group_id uuid NOT NULL REFERENCES groups,name text NOT NULL,active boolean DEFAULT true,eligible boolean DEFAULT true,created_at timestamptz DEFAULT now(), UNIQUE(group_id,name));
+CREATE TABLE IF NOT EXISTS members(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),group_id uuid NOT NULL REFERENCES groups,name text NOT NULL,avatar text,active boolean DEFAULT true,eligible boolean DEFAULT true,created_at timestamptz DEFAULT now(), UNIQUE(group_id,name));
 CREATE TABLE IF NOT EXISTS settings(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),group_id uuid UNIQUE NOT NULL REFERENCES groups,value jsonb NOT NULL DEFAULT '{"price":35000,"cutoff":"10:30","maxItems":3,"payment":true}');
 CREATE TABLE IF NOT EXISTS menus(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),group_id uuid NOT NULL REFERENCES groups,date date NOT NULL,cutoff timestamptz NOT NULL,status text NOT NULL DEFAULT 'open',price integer NOT NULL CHECK(price>=0),created_at timestamptz DEFAULT now(),updated_at timestamptz DEFAULT now(),UNIQUE(group_id,date));
 CREATE TABLE IF NOT EXISTS menu_items(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),menu_id uuid NOT NULL REFERENCES menus,name text NOT NULL,category text NOT NULL,position int NOT NULL,price integer CHECK(price>=0),sold_out boolean DEFAULT false,active boolean DEFAULT true);
@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS menu_revisions(id uuid PRIMARY KEY DEFAULT gen_random
 DO $$ BEGIN
  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='groups_name_key') THEN ALTER TABLE groups ADD CONSTRAINT groups_name_key UNIQUE(name); END IF;
  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='menus' AND column_name='updated_at') THEN ALTER TABLE menus ADD COLUMN updated_at timestamptz DEFAULT now(); END IF;
+ IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='members' AND column_name='avatar') THEN ALTER TABLE members ADD COLUMN avatar text; END IF;
 END $$;
 CREATE INDEX IF NOT EXISTS orders_menu ON orders(menu_id);
 CREATE INDEX IF NOT EXISTS members_group ON members(group_id);
