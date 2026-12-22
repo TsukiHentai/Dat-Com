@@ -49,6 +49,7 @@ type Order = {
   name: string;
   portions: Portion[];
   paid: boolean;
+  late?: boolean;
   editable: boolean;
 };
 type State = {
@@ -179,10 +180,8 @@ export default function Home() {
   const stats = totals(data?.orders || []),
     mine = data?.orders.find((o) => o.member_id === member),
     noTodayMenu = date === today() && !data?.menu,
-    closed =
-      !data?.menu ||
-      data.menu.status !== "open" ||
-      new Date(data.menu.cutoff).getTime() <= now;
+    menuLocked = !data?.menu || data.menu.status !== "open",
+    pastCutoff = !!data?.menu && new Date(data.menu.cutoff).getTime() <= now;
   const pending: Portion[] = selected.length
     ? [...cart, { items: selected, quantity, note }]
     : cart;
@@ -460,7 +459,11 @@ export default function Home() {
                   <section className="banner">
                     <div>
                       <span className="pill">
-                        {closed ? "Đã đóng đăng ký" : "● Đang nhận đăng ký"}
+                        {menuLocked
+                          ? "Đã đóng đăng ký"
+                          : pastCutoff
+                            ? "⚠ Đã quá giờ chốt · vẫn nhận đơn"
+                            : "● Đang nhận đăng ký"}
                       </span>
                       <h2>Một bữa trưa ngon đang chờ bạn 🍱</h2>
                       <p>
@@ -470,7 +473,7 @@ export default function Home() {
                     <div className="deadline">
                       <small>THỜI GIAN CÒN LẠI</small>
                       <strong>
-                        {data.menu && !closed
+                        {data.menu && !pastCutoff && !menuLocked
                           ? `${Math.floor(
                               (new Date(data.menu.cutoff).getTime() - now) /
                                 3600000,
@@ -495,7 +498,7 @@ export default function Home() {
                             )
                           : data.settings.cutoff}
                       </span>
-                      {data.menu && closed && (
+                      {data.menu && menuLocked && (
                         <button
                           className="reopen-button"
                           disabled={busy}
@@ -512,6 +515,12 @@ export default function Home() {
                       )}
                     </div>
                   </section>
+                  {pastCutoff && !menuLocked && (
+                    <div className="late-warning" role="status">
+                      ⚠ Bạn vẫn có thể đặt cơm, nhưng đơn sau giờ chốt sẽ làm
+                      tăng xác suất được chọn đi mua cơm.
+                    </div>
+                  )}
                   <div className="order-layout">
                     <section>
                       <div className="section-heading">
@@ -565,7 +574,7 @@ export default function Home() {
                             .map((item, i) => (
                               <button
                                 key={item.id}
-                                disabled={closed || item.sold_out}
+                                disabled={menuLocked || item.sold_out}
                                 className={
                                   "food card " +
                                   (selected.includes(item.id!)
@@ -701,7 +710,7 @@ export default function Home() {
                               )
                               .join("; ")}
                           </p>
-                          {mine.editable && !closed && (
+                          {mine.editable && !menuLocked && (
                             <div className="actions">
                               <button
                                 onClick={() => {
@@ -795,7 +804,7 @@ export default function Home() {
                         className="primary wide"
                         disabled={
                           busy ||
-                          closed ||
+                          menuLocked ||
                           (!member && !newName.trim()) ||
                           !pending.length
                         }
@@ -1038,7 +1047,12 @@ export default function Home() {
                     <div className="order-row" key={o.id}>
                       <span className="avatar">{o.name[0]}</span>
                       <div>
-                        <b>{o.name}</b>
+                        <b>
+                          {o.name}{" "}
+                          {o.late && (
+                            <span className="late-badge">Đặt muộn</span>
+                          )}
+                        </b>
                         <p>
                           {o.portions
                             .map(

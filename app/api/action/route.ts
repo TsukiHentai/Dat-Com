@@ -51,7 +51,7 @@ export async function POST(req: NextRequest) {
           ? await tx`SELECT * FROM menu_items WHERE menu_id=${menu.id} AND active ORDER BY position`
           : [];
         const orders = menu
-          ? await tx`SELECT o.id,o.member_id,o.portions,o.paid,o.created_at,m.name,true AS editable FROM orders o JOIN members m ON m.id=o.member_id WHERE menu_id=${menu.id} ORDER BY o.created_at`
+          ? await tx`SELECT o.id,o.member_id,o.portions,o.paid,o.late,o.created_at,m.name,true AS editable FROM orders o JOIN members m ON m.id=o.member_id WHERE menu_id=${menu.id} ORDER BY o.created_at`
           : [];
         const history =
           await tx`SELECT p.*,m.name,me.date FROM pickup_history p JOIN members m ON m.id=p.member_id JOIN menus me ON me.id=p.menu_id WHERE me.group_id=${g.id} ORDER BY me.date DESC LIMIT 100`;
@@ -127,11 +127,7 @@ export async function POST(req: NextRequest) {
       } else {
         if (!menu) throw Error("Chưa có thực đơn");
         if (b.action === "order" || b.action === "cancel") {
-          if (
-            menu.status !== "open" ||
-            new Date(menu.cutoff).getTime() <= Date.now()
-          )
-            throw Error("Đã hết thời gian đặt cơm");
+          if (menu.status !== "open") throw Error("Đơn hôm nay đã được chốt");
           let member: string;
           if (b.memberName) {
             const [created] =
@@ -178,8 +174,9 @@ export async function POST(req: NextRequest) {
                 names: chosen.map((i) => i!.name),
               };
             });
+            const late = new Date(menu.cutoff).getTime() <= Date.now();
             const [o] =
-              await tx`INSERT INTO orders(menu_id,member_id,session_id,portions) VALUES(${menu.id},${member},${sid},${tx.json(priced)}) ON CONFLICT(menu_id,member_id) DO UPDATE SET portions=excluded.portions,session_id=excluded.session_id,updated_at=now() RETURNING id`;
+              await tx`INSERT INTO orders(menu_id,member_id,session_id,portions,late) VALUES(${menu.id},${member},${sid},${tx.json(priced)},${late}) ON CONFLICT(menu_id,member_id) DO UPDATE SET portions=excluded.portions,session_id=excluded.session_id,late=orders.late OR excluded.late,updated_at=now() RETURNING id`;
             await tx`DELETE FROM order_portions WHERE order_id=${o.id}`;
             for (const p of priced) {
               const [v] =
@@ -216,12 +213,15 @@ export async function POST(req: NextRequest) {
             throw Error("Hãy chốt đơn trước khi quay");
           const excluded = z.array(uuid).parse(b.excluded || []);
           const pool =
-            await tx`SELECT m.id,m.name,count(p.id)::int AS trips FROM members m LEFT JOIN pickup_history p ON p.member_id=m.id WHERE m.group_id=${g.id} AND m.active AND m.eligible AND m.id IN(SELECT member_id FROM orders WHERE menu_id=${menu.id}) GROUP BY m.id`;
+            await tx`SELECT m.id,m.name,count(p.id)::int AS trips,coalesce(bool_or(o.late),false) AS late FROM members m LEFT JOIN pickup_history p ON p.member_id=m.id LEFT JOIN orders o ON o.member_id=m.id AND o.menu_id=${menu.id} WHERE m.group_id=${g.id} AND m.active AND m.eligible AND m.id IN(SELECT member_id FROM orders WHERE menu_id=${menu.id}) GROUP BY m.id`;
           const candidates = pool.filter((m) => !excluded.includes(m.id));
           if (!candidates.length) throw Error("Không có ứng viên hợp lệ");
           const min = Math.min(...candidates.map((m) => m.trips));
           const fair = candidates.filter((m) => m.trips === min);
-          const winner = fair[randomInt(fair.length)];
+          const weighted = fair.flatMap((candidate) =>
+            Array.from({ length: candidate.late ? 3 : 1 }, () => candidate),
+          );
+          const winner = weighted[randomInt(weighted.length)];
           const [spin] =
             await tx`INSERT INTO spin_history(menu_id,member_id,candidates,reason) VALUES(${menu.id},${winner.id},${tx.json(candidates)},${z
               .string()
