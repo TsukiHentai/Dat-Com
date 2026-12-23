@@ -40,6 +40,7 @@ import {
   eligibleWheelCandidates,
 } from "@/lib/wheel";
 import {
+  duplicateOrderedMemberNames,
   matchesMemberSearch,
   uniqueMemberChoices,
 } from "@/lib/members";
@@ -562,7 +563,7 @@ export default function Home() {
     pastCutoff = !!data?.menu && new Date(data.menu.cutoff).getTime() <= now;
   const orderedMemberIds = new Set(data?.orders.map((order) => order.member_id) || []);
   const memberChoices = uniqueMemberChoices(
-    data?.members || [],
+    data?.members.filter((candidate) => candidate.active) || [],
     orderedMemberIds,
     member,
   );
@@ -570,9 +571,15 @@ export default function Home() {
   const matchingMemberChoices = memberChoices.filter((choice) =>
     matchesMemberSearch(choice.member.name, memberSearch),
   );
-  const duplicateMemberOrders = memberChoices.filter(
-    (choice) => choice.duplicateOrderIds.length > 1,
+  const duplicateMemberOrders = duplicateOrderedMemberNames(
+    data?.members || [],
+    orderedMemberIds,
   );
+  const searchedMembers = (data?.members || []).filter((candidate) =>
+    matchesMemberSearch(candidate.name, search),
+  );
+  const activeMembers = searchedMembers.filter((candidate) => candidate.active);
+  const inactiveMembers = searchedMembers.filter((candidate) => !candidate.active);
   const pending: Portion[] = selected.length
     ? [...cart, { items: selected, quantity, note }]
     : cart;
@@ -586,6 +593,47 @@ export default function Home() {
           "",
       ),
     }));
+  const memberRow = (person: Member, archived = false) => (
+    <div className="order-row member-admin-row" key={person.id}>
+      <span className="avatar">{person.avatar || person.name[0]}</span>
+      <b>{person.name}</b>
+      <span>{person.trips} lần lấy cơm</span>
+      <button
+        disabled={busy}
+        onClick={() =>
+          void run(
+            "member",
+            { ...person, active: archived },
+            archived
+              ? `Đã khôi phục ${person.name}`
+              : `Đã xóa ${person.name} khỏi danh sách đang hoạt động`,
+          )
+        }
+      >
+        {archived ? "Khôi phục" : "Xóa"}
+      </button>
+      <button
+        disabled={busy}
+        onClick={() => {
+          const name = window.prompt("Tên thành viên", person.name);
+          if (name === null || !name.trim()) return;
+          const avatar =
+            window.prompt(
+              "Avatar chữ cái (tối đa 3 ký tự)",
+              person.avatar || name[0],
+            ) || "";
+          void run("member", {
+            ...person,
+            name: name.trim(),
+            avatar,
+            active: person.active,
+          });
+        }}
+      >
+        Sửa
+      </button>
+    </div>
+  );
   const estimated = pending.reduce(
     (s, p) =>
       s +
@@ -1217,11 +1265,7 @@ export default function Home() {
                                   <span className="member-picker-name">
                                     {choice.member.name}
                                   </span>
-                                  {choice.duplicateOrderIds.length > 1 ? (
-                                    <small className="member-duplicate-hint">
-                                      Nhiều hồ sơ đã đặt
-                                    </small>
-                                  ) : orderedMemberIds.has(choice.member.id) ? (
+                                  {orderedMemberIds.has(choice.member.id) ? (
                                     <small>Đã đặt hôm nay</small>
                                   ) : null}
                                 </button>
@@ -1237,7 +1281,6 @@ export default function Home() {
                       {duplicateMemberOrders.length > 0 && (
                         <div className="inline-warning member-duplicate-warning" role="alert">
                           Có nhiều hồ sơ cùng tên đã có đơn hôm nay ({duplicateMemberOrders
-                            .map((choice) => choice.member.name)
                             .join(", ")}). Các đơn được giữ riêng; cần kiểm tra hồ sơ trong quản trị thành viên.
                         </div>
                       )}
@@ -1917,46 +1960,28 @@ export default function Home() {
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
                     />
-                    {data.members
-                      .filter((m) => fold(m.name).includes(fold(search)))
-                      .map((m) => (
-                        <div className="order-row" key={m.id}>
-                          <span className="avatar">
-                            {m.avatar || m.name[0]}
-                          </span>
-                          <b>{m.name}</b>
-                          <span>{m.trips} lần lấy cơm</span>
-                          <button
-                            onClick={() =>
-                              void run("member", { ...m, active: !m.active })
-                            }
-                          >
-                            {m.active ? "Xóa" : "Khôi phục"}
-                          </button>
-                          <button
-                            onClick={() => {
-                              const name = window.prompt(
-                                "Tên thành viên",
-                                m.name,
-                              );
-                              if (name === null || !name.trim()) return;
-                              const avatar =
-                                window.prompt(
-                                  "Avatar chữ cái (tối đa 3 ký tự)",
-                                  m.avatar || name[0],
-                                ) || "";
-                              void run("member", {
-                                ...m,
-                                name: name.trim(),
-                                avatar,
-                                active: m.active,
-                              });
-                            }}
-                          >
-                            Sửa
-                          </button>
+                    <div className="active-member-list">
+                      {activeMembers.length ? (
+                        activeMembers.map((person) => memberRow(person))
+                      ) : (
+                        <p className="member-admin-empty">
+                          Không có thành viên đang hoạt động phù hợp.
+                        </p>
+                      )}
+                    </div>
+                    {inactiveMembers.length > 0 && (
+                      <details className="archived-members">
+                        <summary>
+                          Đã xóa khỏi danh sách ({inactiveMembers.length}) ·
+                          xem hoặc khôi phục
+                        </summary>
+                        <div className="archived-member-list">
+                          {inactiveMembers.map((person) =>
+                            memberRow(person, true),
+                          )}
                         </div>
-                      ))}
+                      </details>
+                    )}
                     <textarea
                       placeholder="Thêm thành viên, mỗi tên một dòng"
                       value={names}

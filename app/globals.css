@@ -941,6 +941,56 @@ header {
 .order-row button {
   font-size: 10px;
 }
+.member-admin-row {
+  gap: 10px;
+}
+.member-admin-row .avatar {
+  flex: 0 0 34px;
+}
+.member-admin-row > b {
+  min-width: 70px;
+  flex: 1;
+}
+.member-admin-empty {
+  padding: 12px 0;
+  color: #858d81;
+  font-size: 12px;
+}
+.archived-members {
+  margin: 10px 0 18px;
+  border: 1px solid #e8e9e0;
+  border-radius: 11px;
+  background: #fafaf6;
+}
+.archived-members > summary {
+  padding: 12px 14px;
+  color: #6c7869;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 650;
+}
+.archived-members[open] > summary {
+  border-bottom: 1px solid #e8e9e0;
+}
+.archived-member-list {
+  padding: 0 12px;
+}
+.archived-member-list .member-admin-row:last-child {
+  border-bottom: 0;
+}
+.dark .member-admin-empty {
+  color: #bbc6b8;
+}
+.dark .archived-members {
+  border-color: #3c463b;
+  background: #202a23;
+}
+.dark .archived-members > summary {
+  color: #d1daca;
+}
+.dark .archived-members[open] > summary {
+  border-color: #3c463b;
+}
 .order-row .danger-button {
   color: #b64d3c;
   border-color: #f0c9c0;

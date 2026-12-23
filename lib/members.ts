@@ -54,6 +54,20 @@ export function uniqueMemberChoices<T extends MemberRecord>(
   return choices;
 }
 
+export function duplicateOrderedMemberNames<T extends MemberRecord>(
+  members: T[],
+  orderedMemberIds: ReadonlySet<string>,
+) {
+  const groups = new Map<string, T[]>();
+  for (const member of members) {
+    const identity = memberIdentityKey(member.name);
+    groups.set(identity, [...(groups.get(identity) || []), member]);
+  }
+  return [...groups.values()]
+    .filter((group) => group.filter((member) => orderedMemberIds.has(member.id)).length > 1)
+    .map((group) => group[0].name);
+}
+
 export function matchesMemberSearch(name: string, query: string) {
   return fold(name).includes(fold(query.trim()));
 }

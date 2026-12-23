@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  duplicateOrderedMemberNames,
   matchesMemberSearch,
   memberIdentityKey,
   memberNameConflict,
@@ -49,6 +50,27 @@ test("legacy duplicate orders are reported without mutating member records", () 
   const choices = uniqueMemberChoices(members, new Set(["legacy-a", "legacy-b"]));
   assert.deepEqual(choices[0].duplicateOrderIds, ["legacy-a", "legacy-b"]);
   assert.deepEqual(members, before);
+});
+
+test("soft-deleted members leave the picker, can be restored, and keep legacy order history", () => {
+  const members = [
+    { id: "a", name: "Huấn", active: true },
+    { id: "b", name: "HUẤN", active: false },
+  ];
+  const orders = new Set(["a", "b"]);
+  const beforeOrders = [...orders];
+  const activePicker = () =>
+    uniqueMemberChoices(members.filter((member) => member.active), orders);
+
+  assert.deepEqual(activePicker().map((choice) => choice.member.id), ["a"]);
+  assert.deepEqual(duplicateOrderedMemberNames(members, orders), ["Huấn"]);
+
+  members[0].active = false;
+  assert.equal(activePicker().length, 0);
+  members[0].active = true;
+  members[1].active = true;
+  assert.deepEqual(activePicker().map((choice) => choice.member.id), ["a"]);
+  assert.deepEqual([...orders], beforeOrders);
 });
 
 test("admin duplicate guard checks inactive records, case, whitespace, and composed Unicode", () => {
