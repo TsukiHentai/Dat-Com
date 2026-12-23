@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { z } from "zod";
 import { db } from "../../../lib/db";
 import { fold } from "../../../lib/domain";
+import { memberIdentityKey, memberNameConflict } from "../../../lib/members";
 
 const uuid = z.uuid();
 const str = z.string().trim().min(1).max(200);
@@ -92,16 +93,40 @@ export async function POST(req: NextRequest) {
         ))
           await tx`UPDATE menu_items SET image_url=${imageUrl} WHERE id=${item.id}`;
       } else if (b.action === "members") {
-        for (const name of z.array(str).max(100).parse(b.names))
+        const names = z.array(str).max(100).parse(b.names);
+        const existing =
+          await tx`SELECT id,name FROM members WHERE group_id=${g.id}`;
+        const incomingKeys = new Set<string>();
+        for (const name of names) {
+          if (memberNameConflict(name, existing))
+            throw Error(`Tên thành viên “${name}” đã tồn tại, kể cả hồ sơ đang tạm ẩn.`);
+          const identity = memberIdentityKey(name);
+          if (incomingKeys.has(identity))
+            throw Error(`Tên thành viên “${name}” bị lặp trong danh sách vừa nhập.`);
+          incomingKeys.add(identity);
           await tx`INSERT INTO members(group_id,name) VALUES(${g.id},${name}) ON CONFLICT DO NOTHING`;
-      } else if (b.action === "member")
+        }
+      } else if (b.action === "member") {
+        const id = uuid.parse(b.id);
+        const name = str.parse(b.name);
+        const [current] =
+          await tx`SELECT id,name FROM members WHERE id=${id} AND group_id=${g.id}`;
+        if (!current) throw Error("Không tìm thấy thành viên");
+        const existing =
+          await tx`SELECT id,name FROM members WHERE group_id=${g.id}`;
+        if (
+          memberIdentityKey(current.name) !== memberIdentityKey(name) &&
+          memberNameConflict(name, existing, id)
+        )
+          throw Error(`Tên thành viên “${name}” đã thuộc về một hồ sơ khác.`);
         await tx`UPDATE members SET active=${!!b.active},eligible=${!!b.eligible},name=${str.parse(b.name)},avatar=${z
           .string()
           .trim()
           .max(3)
           .parse(
             b.avatar || "",
-          )} WHERE id=${uuid.parse(b.id)} AND group_id=${g.id}`;
+          )} WHERE id=${id} AND group_id=${g.id}`;
+      }
       else if (b.action === "settings") {
         const v = z
           .object({
@@ -202,12 +227,7 @@ export async function POST(req: NextRequest) {
           if (!deleted) throw Error("Không tìm thấy suất cơm");
         } else if (b.action === "order" || b.action === "cancel") {
           if (menu.status !== "open") throw Error("Đơn hôm nay đã được chốt");
-          let member: string;
-          if (b.memberName) {
-            const [created] =
-              await tx`INSERT INTO members(group_id,name) VALUES(${g.id},${str.parse(b.memberName)}) ON CONFLICT(group_id,name) DO UPDATE SET active=true RETURNING id`;
-            member = created.id;
-          } else member = uuid.parse(b.member);
+          const member = uuid.parse(b.member);
           const [m] =
             await tx`SELECT id FROM members WHERE id=${member} AND group_id=${g.id} AND active`;
           if (!m) throw Error("Thành viên không hợp lệ");

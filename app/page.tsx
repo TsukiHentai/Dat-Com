@@ -39,6 +39,10 @@ import {
   wheelBoundaryCrossings,
   eligibleWheelCandidates,
 } from "@/lib/wheel";
+import {
+  matchesMemberSearch,
+  uniqueMemberChoices,
+} from "@/lib/members";
 type Item = {
   id?: string;
   name: string;
@@ -361,7 +365,9 @@ export default function Home() {
     [busy, setBusy] = useState(false),
     [dark, setDark] = useState(false);
   const [member, setMember] = useState(""),
-    [newName, setNewName] = useState(""),
+    [memberSearch, setMemberSearch] = useState(""),
+    [memberPickerOpen, setMemberPickerOpen] = useState(false),
+    [memberPickerIndex, setMemberPickerIndex] = useState(0),
     [search, setSearch] = useState(""),
     [filter, setFilter] = useState("Tất cả");
   const [selected, setSelected] = useState<string[]>([]),
@@ -554,6 +560,19 @@ export default function Home() {
     noTodayMenu = date === today() && !data?.menu,
     menuLocked = !data?.menu || data.menu.status !== "open",
     pastCutoff = !!data?.menu && new Date(data.menu.cutoff).getTime() <= now;
+  const orderedMemberIds = new Set(data?.orders.map((order) => order.member_id) || []);
+  const memberChoices = uniqueMemberChoices(
+    data?.members || [],
+    orderedMemberIds,
+    member,
+  );
+  const selectedMember = memberChoices.find((choice) => choice.member.id === member)?.member;
+  const matchingMemberChoices = memberChoices.filter((choice) =>
+    matchesMemberSearch(choice.member.name, memberSearch),
+  );
+  const duplicateMemberOrders = memberChoices.filter(
+    (choice) => choice.duplicateOrderIds.length > 1,
+  );
   const pending: Portion[] = selected.length
     ? [...cart, { items: selected, quantity, note }]
     : cart;
@@ -629,6 +648,17 @@ export default function Home() {
     setPrice(data?.menu?.price || data?.settings.price || 40000);
     setCutoff(data?.settings.cutoff || "10:30");
     setTab("Menu hôm nay");
+  }
+  function chooseMember(id: string) {
+    const choice = memberChoices.find((option) => option.member.id === id);
+    if (!choice) return;
+    setMember(choice.member.id);
+    setMemberSearch("");
+    setMemberPickerOpen(false);
+    setMemberPickerIndex(0);
+    localStorage.setItem("member", choice.member.id);
+    setCart([]);
+    setSelected([]);
   }
   async function spinWheel() {
     if (busy || spinning) return;
@@ -1072,16 +1102,15 @@ export default function Home() {
                                 disabled={
                                   busy ||
                                   menuLocked ||
-                                  (!member && !newName.trim())
+                                  !selectedMember
                                 }
                                 onClick={async () => {
-                                  if (!member && !newName.trim()) return;
+                                  if (!selectedMember) return;
                                   if (
                                     await run(
                                       "order",
                                       {
-                                        member: member || undefined,
-                                        memberName: newName.trim() || undefined,
+                                        member: selectedMember.id,
                                         portions: orderPortions(order.portions),
                                       },
                                       `Đã thêm món của ${order.name} vào đơn!`,
@@ -1089,11 +1118,10 @@ export default function Home() {
                                   ) {
                                     setCart([]);
                                     setSelected([]);
-                                    setNewName("");
                                   }
                                 }}
                               >
-                                {member || newName.trim()
+                                {selectedMember
                                   ? "Copy món vào đơn"
                                   : "Chọn người trước"}
                               </button>
@@ -1106,35 +1134,111 @@ export default function Home() {
                       <h2>
                         <Utensils size={21} /> Suất cơm của bạn
                       </h2>
-                      <label>
-                        Người ăn
-                        <input
-                          placeholder="Hoặc nhập tên mới"
-                          value={newName}
-                          onChange={(e) => {
-                            setNewName(e.target.value);
-                            setMember("");
-                          }}
-                        />
-                        <select
-                          value={member}
-                          onChange={(e) => {
-                            setMember(e.target.value);
-                            localStorage.setItem("member", e.target.value);
-                            setCart([]);
-                            setSelected([]);
-                          }}
-                        >
-                          <option value="">Chọn tên của bạn</option>
-                          {data.members
-                            .filter((m) => m.active)
-                            .map((m) => (
-                              <option key={m.id} value={m.id}>
-                                {m.name}
-                              </option>
-                            ))}
-                        </select>
-                      </label>
+                      <div className="member-picker">
+                        <label htmlFor="member-search">Người ăn</label>
+                        <div className="member-picker-input-wrap">
+                          <Search size={17} aria-hidden="true" />
+                          <input
+                            id="member-search"
+                            role="combobox"
+                            aria-autocomplete="list"
+                            aria-expanded={memberPickerOpen}
+                            aria-controls="member-search-options"
+                            aria-activedescendant={
+                              memberPickerOpen && matchingMemberChoices[memberPickerIndex]
+                                ? `member-option-${matchingMemberChoices[memberPickerIndex].member.id}`
+                                : undefined
+                            }
+                            autoComplete="off"
+                            placeholder="Tìm người ăn..."
+                            value={memberSearch || selectedMember?.name || ""}
+                            onFocus={() => {
+                              setMemberSearch("");
+                              setMemberPickerOpen(true);
+                              setMemberPickerIndex(0);
+                            }}
+                            onBlur={() =>
+                              window.setTimeout(() => setMemberPickerOpen(false), 120)
+                            }
+                            onChange={(e) => {
+                              setMemberSearch(e.target.value);
+                              setMember("");
+                              localStorage.removeItem("member");
+                              setMemberPickerOpen(true);
+                              setMemberPickerIndex(0);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "ArrowDown") {
+                                e.preventDefault();
+                                setMemberPickerOpen(true);
+                                setMemberPickerIndex((index) =>
+                                  Math.min(index + 1, matchingMemberChoices.length - 1),
+                                );
+                              } else if (e.key === "ArrowUp") {
+                                e.preventDefault();
+                                setMemberPickerIndex((index) => Math.max(0, index - 1));
+                              } else if (e.key === "Enter") {
+                                const option = matchingMemberChoices[memberPickerIndex];
+                                if (memberPickerOpen && option) {
+                                  e.preventDefault();
+                                  chooseMember(option.member.id);
+                                }
+                              } else if (e.key === "Escape") {
+                                setMemberPickerOpen(false);
+                                setMemberSearch("");
+                              }
+                            }}
+                          />
+                        </div>
+                        {memberPickerOpen && (
+                          <div
+                            className="member-picker-options"
+                            id="member-search-options"
+                            role="listbox"
+                            aria-label="Thành viên"
+                          >
+                            {matchingMemberChoices.length ? (
+                              matchingMemberChoices.map((choice, index) => (
+                                <button
+                                  className={
+                                    index === memberPickerIndex ? "highlighted" : ""
+                                  }
+                                  id={`member-option-${choice.member.id}`}
+                                  key={choice.member.id}
+                                  type="button"
+                                  role="option"
+                                  aria-selected={choice.member.id === member}
+                                  onMouseEnter={() => setMemberPickerIndex(index)}
+                                  onClick={() => chooseMember(choice.member.id)}
+                                >
+                                  <span className="member-picker-avatar">
+                                    {choice.member.avatar || choice.member.name[0]}
+                                  </span>
+                                  <span>{choice.member.name}</span>
+                                  {choice.duplicateOrderIds.length > 1 ? (
+                                    <small className="member-duplicate-hint">
+                                      Nhiều hồ sơ đã đặt
+                                    </small>
+                                  ) : orderedMemberIds.has(choice.member.id) ? (
+                                    <small>Đã đặt hôm nay</small>
+                                  ) : null}
+                                </button>
+                              ))
+                            ) : (
+                              <div className="member-picker-empty" role="status">
+                                Không tìm thấy thành viên phù hợp.
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                      {duplicateMemberOrders.length > 0 && (
+                        <div className="inline-warning member-duplicate-warning" role="alert">
+                          Có nhiều hồ sơ cùng tên đã có đơn hôm nay ({duplicateMemberOrders
+                            .map((choice) => choice.member.name)
+                            .join(", ")}). Các đơn được giữ riêng; cần kiểm tra hồ sơ trong quản trị thành viên.
+                        </div>
+                      )}
                       {mine && (
                         <div className="existing">
                           <b>Bạn đã có đơn hôm nay</b>
@@ -1246,17 +1350,17 @@ export default function Home() {
                         disabled={
                           busy ||
                           menuLocked ||
-                          (!member && !newName.trim()) ||
+                          !selectedMember ||
                           !pending.length ||
                           invalidMixedSelection
                         }
                         onClick={async () => {
+                          if (!selectedMember) return;
                           if (
                             await run(
                               "order",
                               {
-                                member: member || undefined,
-                                memberName: newName.trim() || undefined,
+                                member: selectedMember.id,
                                 portions: orderPortions(pending),
                               },
                               "Đã lưu đơn cơm!",
@@ -1264,7 +1368,6 @@ export default function Home() {
                           ) {
                             setCart([]);
                             setSelected([]);
-                            setNewName("");
                           }
                         }}
                       >
