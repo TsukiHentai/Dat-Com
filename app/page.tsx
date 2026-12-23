@@ -210,23 +210,6 @@ export default function Home() {
       );
     }
   }
-  async function pasteDishImage(index: number) {
-    try {
-      if (!navigator.clipboard?.read)
-        throw Error("Hãy bấm vào ô URL ảnh rồi nhấn Ctrl+V để dán ảnh");
-      const items = await navigator.clipboard.read();
-      const type = items
-        .flatMap((item) => item.types)
-        .find((value) => value.startsWith("image/"));
-      if (!type) throw Error("Clipboard chưa có ảnh");
-      const blob = await items
-        .find((item) => item.types.includes(type))!
-        .getType(type);
-      setDishImageFile(index, blob);
-    } catch (e) {
-      setNotice((e as Error).message);
-    }
-  }
   function setDishImageFile(index: number, file: Blob) {
     if (file.size > 2_000_000) {
       setNotice("Ảnh tối đa 2MB");
@@ -1094,12 +1077,6 @@ export default function Home() {
                             setDishImageFile(i, file);
                           }}
                         />
-                        <button
-                          type="button"
-                          onClick={() => void pasteDishImage(i)}
-                        >
-                          Dán ảnh từ clipboard
-                        </button>
                         {it.image_url && (
                           <button
                             type="button"
