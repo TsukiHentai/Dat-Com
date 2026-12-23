@@ -73,6 +73,7 @@ export function parseMenu(text: string, base = today()) {
               : "Món chính",
         price: null as number | null,
         sold_out: false,
+        standalone: false,
       };
     });
   return { date, items, warnings };

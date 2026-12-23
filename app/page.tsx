@@ -18,6 +18,7 @@ import {
   Search,
   LogOut,
   BarChart3,
+  ShoppingBag,
 } from "lucide-react";
 import {
   parseMenu,
@@ -34,6 +35,7 @@ type Item = {
   category: string;
   price: number | null;
   sold_out: boolean;
+  standalone: boolean;
 };
 type Member = {
   id: string;
@@ -67,6 +69,13 @@ type State = {
   orders: Order[];
   history: { id: string; date: string; name: string }[];
   reports: (Order & { date: string })[];
+  dishCatalog: {
+    id: string;
+    name: string;
+    category: string;
+    price: number | null;
+    standalone: boolean;
+  }[];
 };
 const money = (v: number) => v.toLocaleString("vi-VN") + "đ";
 const tabs = [
@@ -221,6 +230,14 @@ export default function Home() {
         ),
     0,
   );
+  const pendingItemIds = pending.flatMap((portion) => portion.items);
+  const selectedHasStandalone = pendingItemIds.some(
+    (id) => data?.items.find((item) => item.id === id)?.standalone,
+  );
+  const selectedHasMeal = pendingItemIds.some(
+    (id) => !data?.items.find((item) => item.id === id)?.standalone,
+  );
+  const invalidMixedSelection = selectedHasStandalone && selectedHasMeal;
   const groupedMeals = Object.values(
     (data?.orders || [])
       .flatMap((order) => order.portions.map((portion) => ({ order, portion })))
@@ -628,13 +645,17 @@ export default function Home() {
                               >
                                 <div className="food-art">
                                   <span>
-                                    {item.category === "Món rau"
-                                      ? "🥬"
-                                      : item.category === "Món canh"
-                                        ? "🥣"
-                                        : item.category === "Tráng miệng"
-                                          ? "🍮"
-                                          : "🍱"}
+                                    {item.standalone ? (
+                                      <ShoppingBag size={24} />
+                                    ) : item.category === "Món rau" ? (
+                                      "🥬"
+                                    ) : item.category === "Món canh" ? (
+                                      "🥣"
+                                    ) : item.category === "Tráng miệng" ? (
+                                      "🍮"
+                                    ) : (
+                                      "🍱"
+                                    )}
                                   </span>
                                   <b>{String(i + 1).padStart(2, "0")}</b>
                                   <span className="checkbox">
@@ -823,7 +844,7 @@ export default function Home() {
                         ))}
                       </div>
                       <button
-                        disabled={!selected.length}
+                        disabled={!selected.length || invalidMixedSelection}
                         onClick={() => {
                           setCart(pending);
                           setSelected([]);
@@ -833,6 +854,12 @@ export default function Home() {
                       >
                         <Plus size={16} /> Thêm tổ hợp suất khác
                       </button>
+                      {invalidMixedSelection && (
+                        <div className="inline-warning">
+                          Món mua lẻ không thể gọi chung với món trong suất cơm.
+                          Hãy chọn riêng một loại.
+                        </div>
+                      )}
                       <div className="total">
                         <span>Tổng dự kiến</span>
                         <strong>{money(estimated)}</strong>
@@ -843,7 +870,8 @@ export default function Home() {
                           busy ||
                           menuLocked ||
                           (!member && !newName.trim()) ||
-                          !pending.length
+                          !pending.length ||
+                          invalidMixedSelection
                         }
                         onClick={async () => {
                           if (
@@ -971,6 +999,45 @@ export default function Home() {
                           <option key={c}>{c}</option>
                         ))}
                       </select>
+                      <label className="price-field">
+                        Giá
+                        <input
+                          type="number"
+                          min={0}
+                          value={it.price ?? ""}
+                          placeholder="Mặc định"
+                          onChange={(e) =>
+                            setDraft(
+                              draft.map((x, j) =>
+                                i === j
+                                  ? {
+                                      ...x,
+                                      price: e.target.value
+                                        ? Number(e.target.value)
+                                        : null,
+                                    }
+                                  : x,
+                              ),
+                            )
+                          }
+                        />
+                      </label>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={it.standalone}
+                          onChange={(e) =>
+                            setDraft(
+                              draft.map((x, j) =>
+                                i === j
+                                  ? { ...x, standalone: e.target.checked }
+                                  : x,
+                              ),
+                            )
+                          }
+                        />
+                        Mua lẻ
+                      </label>
                       <label>
                         <input
                           type="checkbox"
@@ -1016,6 +1083,7 @@ export default function Home() {
                             category: "Món chính",
                             price: null,
                             sold_out: false,
+                            standalone: false,
                           },
                         ])
                       }
@@ -1424,6 +1492,105 @@ export default function Home() {
                       Lưu cài đặt
                     </button>
                     <button onClick={editMenu}>Quản lý thực đơn</button>
+                    <hr />
+                    <h3>Kho món đã từng nhập</h3>
+                    <p className="muted">
+                      Món mới sẽ được đánh dấu để bạn cài giá và loại bán.
+                    </p>
+                    {data.dishCatalog.some((dish) => dish.price == null) && (
+                      <div className="inline-warning">
+                        Có món mới chưa cài giá. Hãy hoàn thiện trước khi áp
+                        dụng cho lần nhập menu tiếp theo.
+                      </div>
+                    )}
+                    {data.dishCatalog.length ? (
+                      <div className="catalog-list">
+                        {data.dishCatalog.map((dish, index) => (
+                          <div className="catalog-row" key={dish.id}>
+                            <strong>{dish.name}</strong>
+                            <select
+                              value={dish.category}
+                              onChange={(e) =>
+                                setData({
+                                  ...data,
+                                  dishCatalog: data.dishCatalog.map(
+                                    (item, i) =>
+                                      i === index
+                                        ? { ...item, category: e.target.value }
+                                        : item,
+                                  ),
+                                })
+                              }
+                            >
+                              {categories.map((category) => (
+                                <option key={category}>{category}</option>
+                              ))}
+                            </select>
+                            <input
+                              type="number"
+                              min={0}
+                              placeholder="Giá"
+                              value={dish.price ?? ""}
+                              onChange={(e) =>
+                                setData({
+                                  ...data,
+                                  dishCatalog: data.dishCatalog.map(
+                                    (item, i) =>
+                                      i === index
+                                        ? {
+                                            ...item,
+                                            price: e.target.value
+                                              ? Number(e.target.value)
+                                              : null,
+                                          }
+                                        : item,
+                                  ),
+                                })
+                              }
+                            />
+                            <label>
+                              <input
+                                type="checkbox"
+                                checked={dish.standalone}
+                                onChange={(e) =>
+                                  setData({
+                                    ...data,
+                                    dishCatalog: data.dishCatalog.map(
+                                      (item, i) =>
+                                        i === index
+                                          ? {
+                                              ...item,
+                                              standalone: e.target.checked,
+                                            }
+                                          : item,
+                                    ),
+                                  })
+                                }
+                              />
+                              Mua lẻ
+                            </label>
+                            {dish.price == null && (
+                              <small className="catalog-warning">
+                                Chưa cài giá
+                              </small>
+                            )}
+                          </div>
+                        ))}
+                        <button
+                          className="primary"
+                          disabled={busy}
+                          onClick={() =>
+                            void run("dish-catalog", {
+                              dishes: data.dishCatalog,
+                            })
+                          }
+                        >
+                          Lưu cài đặt món
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="muted">Chưa có món nào được lưu.</p>
+                    )}
                   </section>
                   <section className="card editor">
                     <h2>

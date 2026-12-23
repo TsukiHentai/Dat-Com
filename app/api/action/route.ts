@@ -3,6 +3,7 @@ import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { db } from "../../../lib/db";
+import { fold } from "../../../lib/domain";
 
 const uuid = z.uuid();
 const str = z.string().trim().min(1).max(200);
@@ -42,9 +43,18 @@ export async function POST(req: NextRequest) {
       .parse(b.date);
     if (b.action === "admin-login") {
       const password = z.string().min(1).max(200).parse(b.password);
-      const actual = Buffer.from(createHash("sha256").update(password).digest("hex"), "utf8");
-      const expected = Buffer.from(process.env.ADMIN_PASSWORD_HASH || defaultAdminPasswordHash, "utf8");
-      if (actual.length !== expected.length || !timingSafeEqual(actual, expected))
+      const actual = Buffer.from(
+        createHash("sha256").update(password).digest("hex"),
+        "utf8",
+      );
+      const expected = Buffer.from(
+        process.env.ADMIN_PASSWORD_HASH || defaultAdminPasswordHash,
+        "utf8",
+      );
+      if (
+        actual.length !== expected.length ||
+        !timingSafeEqual(actual, expected)
+      )
         throw Error("Mật khẩu quản trị không đúng");
       jar.set("lunch-admin", "1", {
         httpOnly: true,
@@ -67,6 +77,8 @@ export async function POST(req: NextRequest) {
         const items = menu
           ? await tx`SELECT * FROM menu_items WHERE menu_id=${menu.id} AND active ORDER BY position`
           : [];
+        const dishCatalog =
+          await tx`SELECT id,name,category,price,standalone FROM dish_catalog WHERE group_id=${g.id} ORDER BY name`;
         const orders = menu
           ? await tx`SELECT o.id,o.member_id,o.portions,o.paid,o.late,o.created_at,m.name,true AS editable FROM orders o JOIN members m ON m.id=o.member_id WHERE menu_id=${menu.id} ORDER BY o.created_at`
           : [];
@@ -84,6 +96,7 @@ export async function POST(req: NextRequest) {
           orders,
           history,
           reports,
+          dishCatalog,
         };
       }
       if (b.action === "members") {
@@ -112,6 +125,26 @@ export async function POST(req: NextRequest) {
           WHERE group_id=${g.id}
             AND date >= (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
             AND NOT EXISTS (SELECT 1 FROM orders WHERE orders.menu_id=menus.id)`;
+      } else if (b.action === "dish-catalog") {
+        if (!admin) throw Error("Cần mật khẩu quản trị để cài đặt món");
+        const dishes = z
+          .array(
+            z.object({
+              name: str,
+              category: str,
+              price: z.number().int().min(0).nullable(),
+              standalone: z.boolean(),
+            }),
+          )
+          .max(500)
+          .parse(b.dishes);
+        for (const dish of dishes)
+          await tx`INSERT INTO dish_catalog(group_id,name,name_key,category,price,standalone,updated_at)
+            VALUES(${g.id},${dish.name},${fold(dish.name)},${dish.category},${dish.price},${dish.standalone},now())
+            ON CONFLICT(group_id,name_key) DO UPDATE SET name=excluded.name,category=excluded.category,price=excluded.price,standalone=excluded.standalone,updated_at=now()`;
+        for (const dish of dishes)
+          await tx`UPDATE menu_items SET category=${dish.category},price=${dish.price},standalone=${dish.standalone}
+            WHERE lower(name)=lower(${dish.name}) AND menu_id IN (SELECT id FROM menus WHERE group_id=${g.id} AND date >= (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)`;
       } else if (b.action === "menu") {
         const items = z
           .array(
@@ -121,11 +154,27 @@ export async function POST(req: NextRequest) {
               category: str,
               price: z.number().int().min(0).nullable(),
               sold_out: z.boolean(),
+              standalone: z.boolean().default(false),
             }),
           )
           .min(1)
           .max(100)
           .parse(b.items);
+        const knownDishes =
+          await tx`SELECT name_key,category,price,standalone FROM dish_catalog WHERE group_id=${g.id}`;
+        const resolvedItems = items.map((item) => {
+          const known = knownDishes.find(
+            (dish) => dish.name_key === fold(item.name),
+          );
+          return known
+            ? {
+                ...item,
+                category: known.category || item.category,
+                price: item.price ?? known.price,
+                standalone: known.standalone || item.standalone,
+              }
+            : item;
+        });
         const price = z.number().int().min(0).max(10000000).parse(b.price);
         const cutoff = z
           .string()
@@ -141,11 +190,15 @@ export async function POST(req: NextRequest) {
             await tx`INSERT INTO menus(group_id,date,price,cutoff) VALUES(${g.id},${date},${price},${date + "T" + cutoff + ":00+07:00"}) ON CONFLICT(group_id,date) DO UPDATE SET updated_at=now() RETURNING id`;
           id = v.id;
         }
-        for (const [i, item] of items.entries())
+        for (const item of resolvedItems)
+          await tx`INSERT INTO dish_catalog(group_id,name,name_key,category,price,standalone,updated_at)
+            VALUES(${g.id},${item.name},${fold(item.name)},${item.category},${item.price},${item.standalone},now())
+            ON CONFLICT(group_id,name_key) DO UPDATE SET name=excluded.name,category=excluded.category,price=excluded.price,standalone=excluded.standalone,updated_at=now()`;
+        for (const [i, item] of resolvedItems.entries())
           if (item.id)
-            await tx`UPDATE menu_items SET name=${item.name},category=${item.category},price=${item.price},sold_out=${item.sold_out},position=${i + 1},active=true WHERE id=${item.id} AND menu_id=${id}`;
+            await tx`UPDATE menu_items SET name=${item.name},category=${item.category},price=${item.price},sold_out=${item.sold_out},standalone=${item.standalone},position=${i + 1},active=true WHERE id=${item.id} AND menu_id=${id}`;
           else
-            await tx`INSERT INTO menu_items(menu_id,name,category,position,price,sold_out) VALUES(${id},${item.name},${item.category},${i + 1},${item.price},${item.sold_out})`;
+            await tx`INSERT INTO menu_items(menu_id,name,category,position,price,sold_out,standalone) VALUES(${id},${item.name},${item.category},${i + 1},${item.price},${item.sold_out},${item.standalone})`;
       } else {
         if (!menu) throw Error("Chưa có thực đơn");
         if (b.action === "delete-order") {
@@ -181,6 +234,19 @@ export async function POST(req: NextRequest) {
               await tx`SELECT value FROM settings WHERE group_id=${g.id}`;
             const available =
               await tx`SELECT * FROM menu_items WHERE menu_id=${menu.id} AND active AND NOT sold_out`;
+            const chosenSets = portions.map((p) =>
+              p.items.map((id) => available.find((i) => i.id === id)),
+            );
+            const hasStandalone = chosenSets.some((set) =>
+              set.some((item) => item?.standalone),
+            );
+            const hasMeal = chosenSets.some((set) =>
+              set.some((item) => item && !item.standalone),
+            );
+            if (hasStandalone && hasMeal)
+              throw Error(
+                "Món mua lẻ không thể gọi chung với món trong suất cơm.",
+              );
             const priced = portions.map((p) => {
               if (
                 new Set(p.items).size !== p.items.length ||
@@ -191,12 +257,14 @@ export async function POST(req: NextRequest) {
                 available.find((i) => i.id === id),
               );
               if (chosen.some((i) => !i)) throw Error("Món không còn phục vụ");
+              if (chosen.some((i) => i!.standalone) && chosen.length > 1)
+                throw Error("Món mua lẻ không thể ghép thành suất cơm.");
+              const standalone = chosen[0]!.standalone;
               return {
                 ...p,
-                price: Math.max(
-                  menu.price,
-                  ...chosen.map((i) => i!.price || 0),
-                ),
+                price: standalone
+                  ? chosen[0]!.price || menu.price
+                  : Math.max(menu.price, ...chosen.map((i) => i!.price || 0)),
                 names: chosen.map((i) => i!.name),
               };
             });
