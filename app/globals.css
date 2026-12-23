@@ -717,8 +717,10 @@ header {
   box-shadow: 0 12px 28px #26392f1a;
 }
 .member-picker-options button {
-  display: flex;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
   align-items: center;
+  justify-content: start;
   gap: 9px;
   width: 100%;
   min-height: 43px;
@@ -729,6 +731,12 @@ header {
   color: var(--fg, #28372e);
   text-align: left;
   font-size: 12px;
+}
+.member-picker-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .member-picker-options button:hover,
 .member-picker-options button.highlighted,
@@ -749,8 +757,12 @@ header {
 }
 .member-picker-options small {
   margin-left: auto;
+  justify-self: end;
+  max-width: 125px;
+  overflow: hidden;
   color: #859080;
   font-size: 9px;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .member-picker-options .member-duplicate-hint {
@@ -1362,6 +1374,17 @@ footer {
 }
 .dark .wheel-v3-empty {
   background: #303e33;
+}
+.dark .member-picker-options button:hover,
+.dark .member-picker-options button.highlighted,
+.dark .member-picker-options button[aria-selected="true"] {
+  background: #334238;
+}
+.dark .member-picker-options small {
+  color: #bec9ba;
+}
+.dark .member-picker-options .member-duplicate-hint {
+  color: #efbd8a;
 }
 .dark button:not(.primary):not(.food) {
   background: #303e33;

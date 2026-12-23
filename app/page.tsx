@@ -1214,7 +1214,9 @@ export default function Home() {
                                   <span className="member-picker-avatar">
                                     {choice.member.avatar || choice.member.name[0]}
                                   </span>
-                                  <span>{choice.member.name}</span>
+                                  <span className="member-picker-name">
+                                    {choice.member.name}
+                                  </span>
                                   {choice.duplicateOrderIds.length > 1 ? (
                                     <small className="member-duplicate-hint">
                                       Nhiều hồ sơ đã đặt
