@@ -239,7 +239,7 @@ aside {
   display: grid;
   place-items: center;
   background: #f47725;
-  color: white;
+  color: #26392f;
   border-radius: 13px;
   width: 41px;
   height: 43px;
@@ -950,7 +950,7 @@ header {
   color: white;
   font-weight: 700;
   letter-spacing: 0.01em;
-  text-shadow: 0 1px 2px #17241f99;
+  text-shadow: 0 1px 2px #fffdf7a8, 0 0 3px #fffdf7;
   z-index: 1;
   pointer-events: none;
 }

@@ -97,18 +97,18 @@ const menuCategoryOrder: Record<string, number> = {
   "Tráng miệng": 5,
 };
 const wheelPalette = [
-  "#d66535", // warm clay
-  "#477d69", // forest green
-  "#5066a2", // slate blue
-  "#bd8735", // muted amber
-  "#855b8e", // plum
-  "#347b88", // deep teal
-  "#b45458", // brick rose
-  "#667642", // olive
-  "#64738a", // steel blue
-  "#976c4c", // chestnut
-  "#4f7e9a", // ocean blue
-  "#a66a82", // dusty berry
+  "#f07843", // bright coral
+  "#58a77a", // fresh green
+  "#6689dc", // clear blue
+  "#e9ad3f", // sunny amber
+  "#a56ac4", // lively violet
+  "#42a9bd", // bright teal
+  "#df657b", // soft red
+  "#94ad3f", // spring olive
+  "#559fce", // sky blue
+  "#c8794c", // warm orange
+  "#567fc3", // periwinkle
+  "#d3639a", // berry pink
 ];
 const wheelColor = (index: number) => wheelPalette[index % wheelPalette.length];
 const sortMenuItems = <T extends { category: string; standalone: boolean }>(
