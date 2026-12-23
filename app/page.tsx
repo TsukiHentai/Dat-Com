@@ -213,7 +213,7 @@ export default function Home() {
   async function pasteDishImage(index: number) {
     try {
       if (!navigator.clipboard?.read)
-        throw Error("Trình duyệt không hỗ trợ dán ảnh từ clipboard");
+        throw Error("Hãy bấm vào ô URL ảnh rồi nhấn Ctrl+V để dán ảnh");
       const items = await navigator.clipboard.read();
       const type = items
         .flatMap((item) => item.types)
@@ -222,18 +222,24 @@ export default function Home() {
       const blob = await items
         .find((item) => item.types.includes(type))!
         .getType(type);
-      if (blob.size > 2_000_000) throw Error("Ảnh tối đa 2MB");
-      const reader = new FileReader();
-      reader.onload = () =>
-        setDraft((current) =>
-          current.map((item, i) =>
-            i === index ? { ...item, image_url: String(reader.result) } : item,
-          ),
-        );
-      reader.readAsDataURL(blob);
+      setDishImageFile(index, blob);
     } catch (e) {
       setNotice((e as Error).message);
     }
+  }
+  function setDishImageFile(index: number, file: Blob) {
+    if (file.size > 2_000_000) {
+      setNotice("Ảnh tối đa 2MB");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () =>
+      setDraft((current) =>
+        current.map((item, i) =>
+          i === index ? { ...item, image_url: String(reader.result) } : item,
+        ),
+      );
+    reader.readAsDataURL(file);
   }
   const stats = totals(data?.orders || []),
     mine = data?.orders.find((o) => o.member_id === member),
@@ -1046,8 +1052,17 @@ export default function Home() {
                         Ảnh
                         <input
                           type="url"
-                          placeholder="URL ảnh"
+                          placeholder="URL ảnh hoặc Ctrl+V ảnh"
                           value={it.image_url || ""}
+                          onPaste={(e) => {
+                            const image = Array.from(
+                              e.clipboardData.files,
+                            ).find((file) => file.type.startsWith("image/"));
+                            if (image) {
+                              e.preventDefault();
+                              setDishImageFile(i, image);
+                            }
+                          }}
                           onChange={(e) =>
                             setDraft(
                               draft.map((x, j) =>
@@ -1064,20 +1079,7 @@ export default function Home() {
                           onChange={(e) => {
                             const file = e.target.files?.[0];
                             if (!file) return;
-                            if (file.size > 2_000_000) {
-                              setNotice("Ảnh tối đa 2MB");
-                              return;
-                            }
-                            const reader = new FileReader();
-                            reader.onload = () =>
-                              setDraft((current) =>
-                                current.map((x, j) =>
-                                  i === j
-                                    ? { ...x, image_url: String(reader.result) }
-                                    : x,
-                                ),
-                              );
-                            reader.readAsDataURL(file);
+                            setDishImageFile(i, file);
                           }}
                         />
                         <button
