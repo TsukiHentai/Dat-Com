@@ -96,8 +96,21 @@ const menuCategoryOrder: Record<string, number> = {
   "Món phụ": 4,
   "Tráng miệng": 5,
 };
-const wheelColor = (index: number, count: number) =>
-  `hsl(${Math.round((24 + (index * 360) / Math.max(count, 1)) % 360)} 58% 42%)`;
+const wheelPalette = [
+  "#d66535", // warm clay
+  "#477d69", // forest green
+  "#5066a2", // slate blue
+  "#bd8735", // muted amber
+  "#855b8e", // plum
+  "#347b88", // deep teal
+  "#b45458", // brick rose
+  "#667642", // olive
+  "#64738a", // steel blue
+  "#976c4c", // chestnut
+  "#4f7e9a", // ocean blue
+  "#a66a82", // dusty berry
+];
+const wheelColor = (index: number) => wheelPalette[index % wheelPalette.length];
 const sortMenuItems = <T extends { category: string; standalone: boolean }>(
   items: T[],
 ) =>
@@ -1427,7 +1440,7 @@ export default function Home() {
                               .map((_, i) => {
                                 const slice = 360 / candidates.length;
                                 const gap = Math.min(1.25, slice * 0.06);
-                                return `${wheelColor(i, candidates.length)} ${i * slice + gap}deg ${(i + 1) * slice - gap}deg`;
+                                return `${wheelColor(i)} ${i * slice + gap}deg ${(i + 1) * slice - gap}deg`;
                               })
                               .join(",")})`
                           : "#fae9d7",
