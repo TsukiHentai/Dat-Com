@@ -210,23 +210,48 @@ export default function Home() {
       );
     }
   }
-  function setDishImageFile(index: number, file: Blob) {
-    if (file.size > 2_000_000) {
-      setNotice("Ảnh tối đa 2MB");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onerror = () =>
-      setNotice("Không đọc được ảnh. Vui lòng sao chép lại ảnh.");
-    reader.onload = () => {
+  async function setDishImageFile(index: number, file: Blob) {
+    setNotice("Đang tối ưu ảnh…");
+    const url = URL.createObjectURL(file);
+    try {
+      const image = new window.Image();
+      image.src = url;
+      await image.decode();
+      const scale = Math.min(
+        1,
+        1200 / Math.max(image.naturalWidth, image.naturalHeight),
+      );
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      const context = canvas.getContext("2d");
+      if (!context) throw Error("Không thể xử lý ảnh");
+      let result = "";
+      for (let attempt = 0; attempt < 6; attempt++) {
+        context.fillStyle = "#ffffff";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        result = canvas.toDataURL(
+          "image/jpeg",
+          Math.max(0.5, 0.85 - attempt * 0.07),
+        );
+        if (result.length < 1_900_000) break;
+        canvas.width = Math.max(1, Math.round(canvas.width * 0.75));
+        canvas.height = Math.max(1, Math.round(canvas.height * 0.75));
+      }
+      if (result.length >= 1_900_000)
+        throw Error("Không thể nén ảnh này. Vui lòng thử ảnh khác.");
       setDraft((current) =>
         current.map((item, i) =>
-          i === index ? { ...item, image_url: String(reader.result) } : item,
+          i === index ? { ...item, image_url: result } : item,
         ),
       );
-      setNotice("Đã dán ảnh. Bấm Xác nhận lưu thực đơn để lưu lại.");
-    };
-    reader.readAsDataURL(file);
+      setNotice("Đã tối ưu ảnh. Bấm Xác nhận lưu thực đơn để lưu lại.");
+    } catch {
+      setNotice("Không xử lý được ảnh. Hãy thử sao chép lại ảnh JPG hoặc PNG.");
+    } finally {
+      URL.revokeObjectURL(url);
+    }
   }
   const stats = totals(data?.orders || []),
     mine = data?.orders.find((o) => o.member_id === member),
