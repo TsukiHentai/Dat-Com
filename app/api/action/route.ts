@@ -146,7 +146,9 @@ export async function POST(req: NextRequest) {
                 category: known.category || item.category,
                 price: item.price ?? known.price,
                 standalone: known.standalone || item.standalone,
-                image_url: item.image_url ?? known.image_url,
+                image_url: item.id
+                  ? item.image_url
+                  : (item.image_url ?? known.image_url),
               }
             : item;
         });

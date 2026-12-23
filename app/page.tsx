@@ -216,12 +216,16 @@ export default function Home() {
       return;
     }
     const reader = new FileReader();
-    reader.onload = () =>
+    reader.onerror = () =>
+      setNotice("Không đọc được ảnh. Vui lòng sao chép lại ảnh.");
+    reader.onload = () => {
       setDraft((current) =>
         current.map((item, i) =>
           i === index ? { ...item, image_url: String(reader.result) } : item,
         ),
       );
+      setNotice("Đã dán ảnh. Bấm Xác nhận lưu thực đơn để lưu lại.");
+    };
     reader.readAsDataURL(file);
   }
   const stats = totals(data?.orders || []),
@@ -1041,40 +1045,31 @@ export default function Home() {
                       </select>
                       <label className="image-field">
                         Ảnh
-                        <input
-                          type="url"
-                          placeholder="URL ảnh hoặc Ctrl+V ảnh"
-                          value={
-                            it.image_url?.startsWith("data:")
-                              ? "Ảnh đã dán từ clipboard"
-                              : it.image_url || ""
-                          }
+                        <textarea
+                          aria-label={`Dán ảnh cho ${it.name}`}
+                          placeholder="Bấm vào đây rồi Ctrl+V ảnh"
+                          value=""
+                          onChange={() => {}}
                           onPaste={(e) => {
-                            const image = Array.from(
-                              e.clipboardData.files,
-                            ).find((file) => file.type.startsWith("image/"));
+                            e.preventDefault();
+                            const image =
+                              Array.from(e.clipboardData.items)
+                                .find(
+                                  (item) =>
+                                    item.kind === "file" &&
+                                    item.type.startsWith("image/"),
+                                )
+                                ?.getAsFile() ||
+                              Array.from(e.clipboardData.files).find((file) =>
+                                file.type.startsWith("image/"),
+                              );
                             if (image) {
-                              e.preventDefault();
                               setDishImageFile(i, image);
+                            } else {
+                              setNotice(
+                                "Clipboard không có ảnh. Hãy chọn Sao chép hình ảnh hoặc chụp màn hình, rồi Ctrl+V tại ô này.",
+                              );
                             }
-                          }}
-                          onChange={(e) =>
-                            setDraft(
-                              draft.map((x, j) =>
-                                i === j
-                                  ? { ...x, image_url: e.target.value || null }
-                                  : x,
-                              ),
-                            )
-                          }
-                        />
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            if (!file) return;
-                            setDishImageFile(i, file);
                           }}
                         />
                         {it.image_url && (
