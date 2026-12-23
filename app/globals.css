@@ -711,19 +711,40 @@ header {
   margin: 18px 0;
 }
 .draft-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 32px minmax(240px, 3fr) minmax(145px, 1.2fr) minmax(
+      150px,
+      1fr
+    ) 88px 78px 42px 42px;
   align-items: center;
   gap: 8px;
   margin: 8px 0;
 }
-.draft-row > input {
-  flex: 3;
+.draft-row > input,
+.draft-row > select {
+  width: 100%;
+  min-width: 0;
 }
 .draft-row select {
-  flex: 1;
+  min-width: 0;
 }
 .draft-row label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
   white-space: nowrap;
+  font-size: 11px;
+}
+.draft-row .price-field {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 5px;
+  align-items: center;
+}
+.draft-row .price-field input {
+  min-width: 0;
+  margin-top: 0;
 }
 .order-row {
   display: flex;
@@ -1248,12 +1269,20 @@ footer {
     padding: 17px;
   }
   .draft-row {
+    display: flex;
     flex-wrap: wrap;
     padding-bottom: 12px;
     border-bottom: 1px solid #eee;
   }
   .draft-row > input {
-    min-width: 200px;
+    flex: 1 1 calc(100% - 40px);
+    min-width: 0;
+  }
+  .draft-row > select {
+    flex: 1 1 150px;
+  }
+  .draft-row .price-field {
+    flex: 1 1 150px;
   }
   .wheel-panel {
     padding: 24px 10px;
