@@ -905,12 +905,38 @@ header {
   place-items: center;
   min-width: 0;
 }
-.wheel-v3-svg {
-  display: block;
+.wheel-v3-art {
+  position: relative;
   width: min(100%, 470px);
-  height: auto;
-  overflow: visible;
-  filter: drop-shadow(0 12px 18px #54463212);
+  aspect-ratio: 1;
+  isolation: isolate;
+}
+.wheel-v3-shell,
+.wheel-v3-rotor-layer,
+.wheel-v3-needle-layer {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.wheel-v3-rotor-layer {
+  transform: rotateZ(0deg);
+  transform-box: border-box;
+  transform-origin: 50% 50%;
+  backface-visibility: hidden;
+}
+.wheel-v3-needle-layer {
+  transform: rotateZ(0deg);
+  transform-box: border-box;
+  transform-origin: 50% 0;
+  backface-visibility: hidden;
+}
+.wheel-v3-rotor,
+.wheel-v3-needle-layer > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 .wheel-v3-controls {
   min-width: 0;
@@ -1318,7 +1344,7 @@ footer {
     grid-template-columns: minmax(0, 1fr);
     gap: 18px;
   }
-  .wheel-v3-svg {
+  .wheel-v3-art {
     width: min(100%, 430px);
   }
 }
@@ -1490,7 +1516,7 @@ footer {
   .wheel-v3-controls {
     order: 1;
   }
-  .wheel-v3-svg {
+  .wheel-v3-art {
     width: min(100%, 430px);
   }
   .wheel-v3-participants {

@@ -33,6 +33,7 @@ import {
 import {
   wheelColor,
   wheelEasing,
+  wheelNeedleAmplitude,
   advanceWheelNeedle,
   wheelTargetRotation,
   wheelBoundaryCrossings,
@@ -136,8 +137,8 @@ const WheelV3 = memo(function WheelV3({
   request: WheelRequest | null;
   onFinish: (winner: string) => void;
 }) {
-  const rotorRef = useRef<SVGGElement>(null);
-  const needleRef = useRef<SVGGElement>(null);
+  const rotorRef = useRef<HTMLDivElement>(null);
+  const needleRef = useRef<HTMLDivElement>(null);
   const rotationRef = useRef(0);
   useEffect(() => {
     if (!request) return;
@@ -150,16 +151,21 @@ const WheelV3 = memo(function WheelV3({
     const start = rotationRef.current;
     const target = wheelTargetRotation(start, count, winnerIndex);
     if (target === null) return;
+    const rotorLayer = rotorRef.current;
+    const needleLayer = needleRef.current;
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduceMotion) {
       rotationRef.current = target;
-      rotorRef.current?.setAttribute("transform", `rotate(${target} 200 200)`);
-      needleRef.current?.setAttribute("transform", "rotate(0 28 8)");
+      if (rotorLayer) rotorLayer.style.transform = `rotateZ(${target}deg)`;
+      if (needleLayer) needleLayer.style.transform = "rotateZ(0deg)";
       onFinish(request.candidates[winnerIndex].name);
       return;
     }
 
     const duration = 5600;
+    const peakSpeed = ((target - start) * 2.65) / duration;
+    if (rotorLayer) rotorLayer.style.willChange = "transform";
+    if (needleLayer) needleLayer.style.willChange = "transform";
     let startedAt: number | null = null;
     let previousAt: number | null = null;
     let previousAngle = start;
@@ -173,6 +179,7 @@ const WheelV3 = memo(function WheelV3({
       const progress = Math.min(1, elapsed / duration);
       const eased = wheelEasing(progress);
       const angle = start + (target - start) * eased;
+      const frameGap = previousAt === null ? 0 : timestamp - previousAt;
       const crossings = wheelBoundaryCrossings(
         previousAngle,
         angle,
@@ -181,42 +188,60 @@ const WheelV3 = memo(function WheelV3({
         step,
         crossed,
       );
-      for (const crossing of crossings) {
-        needleMotion = advanceWheelNeedle(
-          needleMotion,
-          crossing.time - (needleAt ?? crossing.time),
-          Math.max(14, Math.min(26, 14 + crossing.speed * 2.4)),
-        );
-        needleAt = crossing.time;
-        crossed = crossing.segment;
+      if (frameGap > 160) {
+        const latest = crossings.at(-1);
+        needleMotion = { angle: 0, velocity: 0 };
+        needleAt = timestamp;
+        crossed = Math.floor(angle / step);
+        if (latest && timestamp - latest.time <= 60)
+          needleMotion = advanceWheelNeedle(
+            needleMotion,
+            0,
+            wheelNeedleAmplitude(latest.speed, peakSpeed),
+          );
+      } else {
+        for (const crossing of crossings) {
+          needleMotion = advanceWheelNeedle(
+            needleMotion,
+            crossing.time - (needleAt ?? crossing.time),
+            wheelNeedleAmplitude(crossing.speed, peakSpeed),
+          );
+          needleAt = crossing.time;
+          crossed = crossing.segment;
+        }
       }
       rotationRef.current = angle;
-      rotorRef.current?.setAttribute("transform", `rotate(${angle} 200 200)`);
+      if (rotorLayer) rotorLayer.style.transform = `rotateZ(${angle}deg)`;
       needleMotion = advanceWheelNeedle(
         needleMotion,
         timestamp - (needleAt ?? timestamp),
       );
       needleAt = timestamp;
-      needleRef.current?.setAttribute(
-        "transform",
-        `rotate(${needleMotion.angle} 28 8)`,
-      );
+      if (needleLayer) needleLayer.style.transform = `rotateZ(${needleMotion.angle}deg)`;
       previousAngle = angle;
       previousAt = timestamp;
       if (progress < 1) frame = requestAnimationFrame(animate);
       else {
         rotationRef.current = target;
-        rotorRef.current?.setAttribute("transform", `rotate(${target} 200 200)`);
+        if (rotorLayer) {
+          rotorLayer.style.transform = `rotateZ(${target}deg)`;
+          rotorLayer.style.willChange = "auto";
+        }
+        if (needleLayer) needleLayer.style.willChange = "auto";
         if (needleMotion.angle !== 0 || needleMotion.velocity !== 0)
           frame = requestAnimationFrame(animate);
         else {
-          needleRef.current?.setAttribute("transform", "rotate(0 28 8)");
+          if (needleLayer) needleLayer.style.transform = "rotateZ(0deg)";
           onFinish(request.candidates[winnerIndex].name);
         }
       }
     };
     frame = requestAnimationFrame(animate);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      if (rotorLayer) rotorLayer.style.willChange = "auto";
+      if (needleLayer) needleLayer.style.willChange = "auto";
+    };
   }, [request, onFinish]);
 
   const count = candidates.length;
@@ -224,94 +249,99 @@ const WheelV3 = memo(function WheelV3({
   const limit = count <= 5 ? 16 : count <= 10 ? 13 : count <= 20 ? 10 : 8;
   const radius = count <= 5 ? 124 : count <= 10 ? 118 : 112;
   return (
-    <svg
-      className="wheel-v3-svg"
-      viewBox="0 0 400 400"
+    <div
+      className="wheel-v3-art"
       role="img"
       aria-label={count ? `Vòng quay gồm ${count} người tham gia` : "Vòng quay chưa có người tham gia"}
     >
-      <circle cx="200" cy="200" r="191" fill="#fffaf1" stroke="#e9e9df" />
-      <circle cx="200" cy="200" r="181" fill="#fff" />
-      {Array.from({ length: 48 }, (_, index) => {
-        const angle = ((index * 7.5 - 90) * Math.PI) / 180;
-        return (
-          <circle
-            key={`bead-${index}`}
-            cx={200 + 185 * Math.cos(angle)}
-            cy={200 + 185 * Math.sin(angle)}
-            r={index % 4 === 0 ? 2.2 : 1.5}
-            fill={index % 4 === 0 ? "#e5b985" : "#eedbc4"}
-          />
-        );
-      })}
-      <g ref={rotorRef} transform="rotate(0 200 200)">
-        {count === 1 ? (
-          <circle cx="200" cy="200" r="170" fill={wheelColor(0)} stroke="#fff" strokeWidth="2.2" />
-        ) : (
-          candidates.map((candidate, index) => (
-            <path
-              key={candidate.id}
-              d={wheelSectorPath(index, count)}
-              fill={wheelColor(index)}
-              stroke="#fff"
-              strokeWidth="2.2"
-              strokeLinejoin="round"
-            />
-          ))
-        )}
-        {candidates.map((candidate, index) => {
-          const mid = -90 + (index + 0.5) * (360 / count);
-          const radians = (mid * Math.PI) / 180;
-          const x = 200 + radius * Math.cos(radians);
-          const y = 200 + radius * Math.sin(radians);
-          let labelRotation = mid + 90;
-          if (labelRotation > 90 && labelRotation < 270) labelRotation += 180;
-          const lines = wheelLabelLines(candidate.name, limit);
+      <svg className="wheel-v3-shell" viewBox="0 0 400 400" aria-hidden="true">
+        <circle cx="200" cy="200" r="191" fill="#fffaf1" stroke="#e9e9df" />
+        <circle cx="200" cy="200" r="181" fill="#fff" />
+        {Array.from({ length: 48 }, (_, index) => {
+          const angle = ((index * 7.5 - 90) * Math.PI) / 180;
           return (
-            <text
-              key={`name-${candidate.id}`}
-              x={x}
-              y={y - ((lines.length - 1) * fontSize * 0.56)}
-              textAnchor="middle"
-              dominantBaseline="middle"
-              transform={`rotate(${labelRotation} ${x} ${y})`}
-              fontSize={fontSize}
-              fontWeight="700"
-              fill="#294238"
-              letterSpacing=".05"
-            >
-              <title>{candidate.name}</title>
-              {lines.map((line, lineIndex) => (
-                <tspan key={`${candidate.id}-${lineIndex}`} x={x} dy={lineIndex ? fontSize * 1.12 : 0}>
-                  {line}
-                </tspan>
-              ))}
-            </text>
+            <circle
+              key={`bead-${index}`}
+              cx={200 + 185 * Math.cos(angle)}
+              cy={200 + 185 * Math.sin(angle)}
+              r={index % 4 === 0 ? 2.2 : 1.5}
+              fill={index % 4 === 0 ? "#e5b985" : "#eedbc4"}
+            />
           );
         })}
-      </g>
-      <g transform="translate(177.04 -6) scale(.82)">
-        <g ref={needleRef} transform="rotate(0 28 8)">
-          <path
-            d="M28 52 8.3 17.2A10 10 0 0 1 17 2h22a10 10 0 0 1 8.7 15.2Z"
-            fill="#304638"
-            stroke="#fff8e9"
-            strokeWidth="3"
-            strokeLinejoin="round"
-          />
-          <circle cx="28" cy="13" r="4" fill="#f9b16c" />
-        </g>
-      </g>
-      <circle cx="200" cy="200" r="34" fill="#fff8e9" stroke="#e9d9bd" />
-      <path
-        d="M190 186v19m5-19v19m-10-12h10m-5 12v10m20-29v29m0-29c-5 3-6 10-6 15h6"
-        fill="none"
-        stroke="#294238"
-        strokeWidth="2.7"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
+        <circle cx="200" cy="200" r="34" fill="#fff8e9" stroke="#e9d9bd" />
+        <path
+          d="M190 186v19m5-19v19m-10-12h10m-5 12v10m20-29v29m0-29c-5 3-6 10-6 15h6"
+          fill="none"
+          stroke="#294238"
+          strokeWidth="2.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+      <div className="wheel-v3-rotor-layer" ref={rotorRef}>
+        <svg className="wheel-v3-rotor" viewBox="0 0 400 400" aria-hidden="true">
+          {count === 1 ? (
+            <circle cx="200" cy="200" r="170" fill={wheelColor(0)} stroke="#fff" strokeWidth="2.2" />
+          ) : (
+            candidates.map((candidate, index) => (
+              <path
+                key={candidate.id}
+                d={wheelSectorPath(index, count)}
+                fill={wheelColor(index)}
+                stroke="#fff"
+                strokeWidth="2.2"
+                strokeLinejoin="round"
+              />
+            ))
+          )}
+          {candidates.map((candidate, index) => {
+            const mid = -90 + (index + 0.5) * (360 / count);
+            const radians = (mid * Math.PI) / 180;
+            const x = 200 + radius * Math.cos(radians);
+            const y = 200 + radius * Math.sin(radians);
+            let labelRotation = mid + 90;
+            if (labelRotation > 90 && labelRotation < 270) labelRotation += 180;
+            const lines = wheelLabelLines(candidate.name, limit);
+            return (
+              <text
+                key={`name-${candidate.id}`}
+                x={x}
+                y={y - ((lines.length - 1) * fontSize * 0.56)}
+                textAnchor="middle"
+                dominantBaseline="middle"
+                transform={`rotate(${labelRotation} ${x} ${y})`}
+                fontSize={fontSize}
+                fontWeight="700"
+                fill="#294238"
+                letterSpacing=".05"
+              >
+                <title>{candidate.name}</title>
+                {lines.map((line, lineIndex) => (
+                  <tspan key={`${candidate.id}-${lineIndex}`} x={x} dy={lineIndex ? fontSize * 1.12 : 0}>
+                    {line}
+                  </tspan>
+                ))}
+              </text>
+            );
+          })}
+        </svg>
+      </div>
+      <div className="wheel-v3-needle-layer" ref={needleRef}>
+        <svg viewBox="0 0 400 400" aria-hidden="true">
+          <g transform="translate(177.04 -6) scale(.82)">
+            <path
+              d="M28 52 8.3 17.2A10 10 0 0 1 17 2h22a10 10 0 0 1 8.7 15.2Z"
+              fill="#304638"
+              stroke="#fff8e9"
+              strokeWidth="3"
+              strokeLinejoin="round"
+            />
+            <circle cx="28" cy="13" r="4" fill="#f9b16c" />
+          </g>
+        </svg>
+      </div>
+    </div>
   );
 });
 const sortMenuItems = <T extends { category: string; standalone: boolean }>(
