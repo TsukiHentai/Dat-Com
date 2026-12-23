@@ -74,6 +74,7 @@ export function parseMenu(text: string, base = today()) {
         price: null as number | null,
         sold_out: false,
         standalone: false,
+        image_url: null,
       };
     });
   return { date, items, warnings };

@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
           ? await tx`SELECT * FROM menu_items WHERE menu_id=${menu.id} AND active ORDER BY position`
           : [];
         const dishCatalog =
-          await tx`SELECT id,name,category,price,standalone FROM dish_catalog WHERE group_id=${g.id} ORDER BY name`;
+          await tx`SELECT id,name,category,price,standalone,image_url FROM dish_catalog WHERE group_id=${g.id} ORDER BY name`;
         const orders = menu
           ? await tx`SELECT o.id,o.member_id,o.portions,o.paid,o.late,o.created_at,m.name,true AS editable FROM orders o JOIN members m ON m.id=o.member_id WHERE menu_id=${menu.id} ORDER BY o.created_at`
           : [];
@@ -106,16 +106,17 @@ export async function POST(req: NextRequest) {
               category: str,
               price: z.number().int().min(0).nullable(),
               standalone: z.boolean(),
+              image_url: z.string().max(4000000).nullable(),
             }),
           )
           .max(500)
           .parse(b.dishes);
         for (const dish of dishes)
-          await tx`INSERT INTO dish_catalog(group_id,name,name_key,category,price,standalone,updated_at)
-            VALUES(${g.id},${dish.name},${fold(dish.name)},${dish.category},${dish.price},${dish.standalone},now())
-            ON CONFLICT(group_id,name_key) DO UPDATE SET name=excluded.name,category=excluded.category,price=excluded.price,standalone=excluded.standalone,updated_at=now()`;
+          await tx`INSERT INTO dish_catalog(group_id,name,name_key,category,price,standalone,image_url,updated_at)
+            VALUES(${g.id},${dish.name},${fold(dish.name)},${dish.category},${dish.price},${dish.standalone},${dish.image_url},now())
+            ON CONFLICT(group_id,name_key) DO UPDATE SET name=excluded.name,category=excluded.category,price=excluded.price,standalone=excluded.standalone,image_url=excluded.image_url,updated_at=now()`;
         for (const dish of dishes)
-          await tx`UPDATE menu_items SET category=${dish.category},price=${dish.price},standalone=${dish.standalone}
+          await tx`UPDATE menu_items SET category=${dish.category},price=${dish.price},standalone=${dish.standalone},image_url=${dish.image_url}
             WHERE lower(name)=lower(${dish.name}) AND menu_id IN (SELECT id FROM menus WHERE group_id=${g.id} AND date >= (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)`;
       } else if (b.action === "menu") {
         const items = z
@@ -127,13 +128,14 @@ export async function POST(req: NextRequest) {
               price: z.number().int().min(0).nullable(),
               sold_out: z.boolean(),
               standalone: z.boolean().default(false),
+              image_url: z.string().max(4000000).nullable().default(null),
             }),
           )
           .min(1)
           .max(100)
           .parse(b.items);
         const knownDishes =
-          await tx`SELECT name_key,category,price,standalone FROM dish_catalog WHERE group_id=${g.id}`;
+          await tx`SELECT name_key,category,price,standalone,image_url FROM dish_catalog WHERE group_id=${g.id}`;
         const resolvedItems = items.map((item) => {
           const known = knownDishes.find(
             (dish) => dish.name_key === fold(item.name),
@@ -144,6 +146,7 @@ export async function POST(req: NextRequest) {
                 category: known.category || item.category,
                 price: item.price ?? known.price,
                 standalone: known.standalone || item.standalone,
+                image_url: item.image_url ?? known.image_url,
               }
             : item;
         });
@@ -163,14 +166,14 @@ export async function POST(req: NextRequest) {
           id = v.id;
         }
         for (const item of resolvedItems)
-          await tx`INSERT INTO dish_catalog(group_id,name,name_key,category,price,standalone,updated_at)
-            VALUES(${g.id},${item.name},${fold(item.name)},${item.category},${item.price},${item.standalone},now())
-            ON CONFLICT(group_id,name_key) DO UPDATE SET name=excluded.name,category=excluded.category,price=excluded.price,standalone=excluded.standalone,updated_at=now()`;
+          await tx`INSERT INTO dish_catalog(group_id,name,name_key,category,price,standalone,image_url,updated_at)
+            VALUES(${g.id},${item.name},${fold(item.name)},${item.category},${item.price},${item.standalone},${item.image_url},now())
+            ON CONFLICT(group_id,name_key) DO UPDATE SET name=excluded.name,category=excluded.category,price=excluded.price,standalone=excluded.standalone,image_url=excluded.image_url,updated_at=now()`;
         for (const [i, item] of resolvedItems.entries())
           if (item.id)
-            await tx`UPDATE menu_items SET name=${item.name},category=${item.category},price=${item.price},sold_out=${item.sold_out},standalone=${item.standalone},position=${i + 1},active=true WHERE id=${item.id} AND menu_id=${id}`;
+            await tx`UPDATE menu_items SET name=${item.name},category=${item.category},price=${item.price},sold_out=${item.sold_out},standalone=${item.standalone},image_url=${item.image_url},position=${i + 1},active=true WHERE id=${item.id} AND menu_id=${id}`;
           else
-            await tx`INSERT INTO menu_items(menu_id,name,category,position,price,sold_out,standalone) VALUES(${id},${item.name},${item.category},${i + 1},${item.price},${item.sold_out},${item.standalone})`;
+            await tx`INSERT INTO menu_items(menu_id,name,category,position,price,sold_out,standalone,image_url) VALUES(${id},${item.name},${item.category},${i + 1},${item.price},${item.sold_out},${item.standalone},${item.image_url})`;
       } else {
         if (!menu) throw Error("Chưa có thực đơn");
         if (b.action === "delete-order") {

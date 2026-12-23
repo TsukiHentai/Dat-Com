@@ -36,6 +36,7 @@ type Item = {
   price: number | null;
   sold_out: boolean;
   standalone: boolean;
+  image_url: string | null;
 };
 type Member = {
   id: string;
@@ -75,6 +76,7 @@ type State = {
     category: string;
     price: number | null;
     standalone: boolean;
+    image_url: string | null;
   }[];
 };
 const money = (v: number) => v.toLocaleString("vi-VN") + "đ";
@@ -642,19 +644,24 @@ export default function Home() {
                                 }
                               >
                                 <div className="food-art">
-                                  <span>
-                                    {item.standalone ? (
-                                      <ShoppingBag size={24} />
-                                    ) : item.category === "Món rau" ? (
-                                      "🥬"
-                                    ) : item.category === "Món canh" ? (
-                                      "🥣"
-                                    ) : item.category === "Tráng miệng" ? (
-                                      "🍮"
-                                    ) : (
-                                      "🍱"
-                                    )}
-                                  </span>
+                                  {item.image_url ? (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img src={item.image_url} alt="" />
+                                  ) : (
+                                    <span>
+                                      {item.standalone ? (
+                                        <ShoppingBag size={24} />
+                                      ) : item.category === "Món rau" ? (
+                                        "🥬"
+                                      ) : item.category === "Món canh" ? (
+                                        "🥣"
+                                      ) : item.category === "Tráng miệng" ? (
+                                        "🍮"
+                                      ) : (
+                                        "🍱"
+                                      )}
+                                    </span>
+                                  )}
                                   <b>{String(i + 1).padStart(2, "0")}</b>
                                   <span className="checkbox">
                                     {selected.includes(item.id!) && (
@@ -1010,6 +1017,45 @@ export default function Home() {
                           <option key={c}>{c}</option>
                         ))}
                       </select>
+                      <label className="image-field">
+                        Ảnh
+                        <input
+                          type="url"
+                          placeholder="URL ảnh"
+                          value={it.image_url || ""}
+                          onChange={(e) =>
+                            setDraft(
+                              draft.map((x, j) =>
+                                i === j
+                                  ? { ...x, image_url: e.target.value || null }
+                                  : x,
+                              ),
+                            )
+                          }
+                        />
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            if (file.size > 2_000_000) {
+                              setNotice("Ảnh tối đa 2MB");
+                              return;
+                            }
+                            const reader = new FileReader();
+                            reader.onload = () =>
+                              setDraft((current) =>
+                                current.map((x, j) =>
+                                  i === j
+                                    ? { ...x, image_url: String(reader.result) }
+                                    : x,
+                                ),
+                              );
+                            reader.readAsDataURL(file);
+                          }}
+                        />
+                      </label>
                       <label className="price-field">
                         Giá
                         <input
@@ -1095,6 +1141,7 @@ export default function Home() {
                             price: null,
                             sold_out: false,
                             standalone: false,
+                            image_url: null,
                           },
                         ])
                       }
@@ -1537,6 +1584,25 @@ export default function Home() {
                                 <option key={category}>{category}</option>
                               ))}
                             </select>
+                            <input
+                              type="url"
+                              placeholder="URL ảnh"
+                              value={dish.image_url || ""}
+                              onChange={(e) =>
+                                setData({
+                                  ...data,
+                                  dishCatalog: data.dishCatalog.map(
+                                    (item, i) =>
+                                      i === index
+                                        ? {
+                                            ...item,
+                                            image_url: e.target.value || null,
+                                          }
+                                        : item,
+                                  ),
+                                })
+                              }
+                            />
                             <input
                               type="number"
                               min={0}
