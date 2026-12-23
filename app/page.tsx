@@ -1023,6 +1023,14 @@ export default function Home() {
                   {draft.map((it, i) => (
                     <div className="draft-row" key={i}>
                       <span>{i + 1}</span>
+                      <div className="draft-thumb">
+                        {it.image_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={it.image_url} alt="" />
+                        ) : (
+                          "🍱"
+                        )}
+                      </div>
                       <input
                         aria-label="Tên món"
                         value={it.name}
@@ -1053,7 +1061,11 @@ export default function Home() {
                         <input
                           type="url"
                           placeholder="URL ảnh hoặc Ctrl+V ảnh"
-                          value={it.image_url || ""}
+                          value={
+                            it.image_url?.startsWith("data:")
+                              ? "Ảnh đã dán từ clipboard"
+                              : it.image_url || ""
+                          }
                           onPaste={(e) => {
                             const image = Array.from(
                               e.clipboardData.files,
@@ -1088,6 +1100,20 @@ export default function Home() {
                         >
                           Dán ảnh từ clipboard
                         </button>
+                        {it.image_url && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDraft((current) =>
+                                current.map((item, j) =>
+                                  i === j ? { ...item, image_url: null } : item,
+                                ),
+                              )
+                            }
+                          >
+                            Xóa ảnh
+                          </button>
+                        )}
                       </label>
                       <label className="price-field">
                         Giá

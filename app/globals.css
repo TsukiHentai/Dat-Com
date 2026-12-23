@@ -559,7 +559,9 @@ header {
   border: 2px solid #ed853d;
 }
 .food-art {
-  height: 119px;
+  height: 145px;
+  min-height: 145px;
+  max-height: 145px;
   background: radial-gradient(ellipse at 45% 100%, #e9ddbf, #f8f2e4 70%);
   position: relative;
   display: grid;
@@ -569,6 +571,7 @@ header {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center;
   display: block;
 }
 .food-art > span:first-child {
@@ -719,11 +722,32 @@ header {
 .draft-row {
   display: grid;
   grid-template-columns:
-    32px minmax(220px, 2.6fr) minmax(130px, 1.1fr) minmax(180px, 1.4fr)
-    minmax(120px, 1fr) 88px 78px 42px 42px;
+    32px 72px minmax(220px, 2.6fr) minmax(130px, 1.1fr)
+    minmax(180px, 1.4fr) minmax(120px, 1fr) 88px 78px 42px 42px;
   align-items: center;
   gap: 8px;
-  margin: 8px 0;
+  margin: 10px 0;
+  padding: 10px;
+  border: 1px solid #e6e7df;
+  border-radius: 12px;
+  background: var(--card, #fff);
+  box-shadow: 0 4px 14px #795d3309;
+}
+.draft-thumb {
+  width: 72px;
+  height: 58px;
+  border-radius: 8px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: #f8f2e4;
+  font-size: 24px;
+}
+.draft-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 .draft-row > input,
 .draft-row > select {
@@ -1263,6 +1287,8 @@ footer {
   }
   .food-art {
     height: 110px;
+    min-height: 110px;
+    max-height: 110px;
   }
   .food-info {
     padding: 12px;
