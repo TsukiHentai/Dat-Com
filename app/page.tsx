@@ -30,6 +30,14 @@ import {
   portionKey,
   Portion,
 } from "@/lib/domain";
+import {
+  wheelColor,
+  wheelEasing,
+  wheelNeedleKick,
+  wheelTargetRotation,
+  wheelBoundaryCrossing,
+  eligibleWheelCandidates,
+} from "@/lib/wheel";
 type Item = {
   id?: string;
   name: string;
@@ -97,21 +105,201 @@ const menuCategoryOrder: Record<string, number> = {
   "Món phụ": 4,
   "Tráng miệng": 5,
 };
-const wheelPalette = [
-  "#f07843", // bright coral
-  "#58a77a", // fresh green
-  "#6689dc", // clear blue
-  "#e9ad3f", // sunny amber
-  "#a56ac4", // lively violet
-  "#42a9bd", // bright teal
-  "#df657b", // soft red
-  "#94ad3f", // spring olive
-  "#559fce", // sky blue
-  "#c8794c", // warm orange
-  "#567fc3", // periwinkle
-  "#d3639a", // berry pink
-];
-const wheelColor = (index: number) => wheelPalette[index % wheelPalette.length];
+const wheelSectorPath = (index: number, count: number) => {
+  const step = 360 / count;
+  const start = ((-90 + index * step) * Math.PI) / 180;
+  const end = ((-90 + (index + 1) * step) * Math.PI) / 180;
+  const x1 = 200 + 170 * Math.cos(start);
+  const y1 = 200 + 170 * Math.sin(start);
+  const x2 = 200 + 170 * Math.cos(end);
+  const y2 = 200 + 170 * Math.sin(end);
+  return `M 200 200 L ${x1} ${y1} A 170 170 0 ${step > 180 ? 1 : 0} 1 ${x2} ${y2} Z`;
+};
+const wheelLabelLines = (name: string, limit: number) => {
+  const words = name.trim().split(/\s+/);
+  const first = words.shift() || "";
+  let line1 = first.length > limit ? `${first.slice(0, limit - 1)}…` : first;
+  while (words.length && line1.length + words[0].length + 1 <= limit)
+    line1 += ` ${words.shift()}`;
+  if (!words.length) return [line1];
+  let line2 = words.join(" ");
+  if (line2.length > limit) line2 = `${line2.slice(0, limit - 1)}…`;
+  return [line1, line2];
+};
+type WheelRequest = { id: number; candidates: Member[]; winnerId: string };
+function WheelV3({
+  candidates,
+  request,
+  onFinish,
+}: {
+  candidates: Member[];
+  request: WheelRequest | null;
+  onFinish: (winner: string) => void;
+}) {
+  const [rotation, setRotation] = useState(0);
+  const [needleAngle, setNeedleAngle] = useState(0);
+  const rotationRef = useRef(0);
+  useEffect(() => {
+    if (!request) return;
+    const count = request.candidates.length;
+    const winnerIndex = request.candidates.findIndex(
+      (candidate) => candidate.id === request.winnerId,
+    );
+    if (!count || winnerIndex < 0) return;
+    const step = 360 / count;
+    const start = rotationRef.current;
+    const target = wheelTargetRotation(start, count, winnerIndex);
+    if (target === null) return;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduceMotion) {
+      rotationRef.current = target;
+      setRotation(target);
+      setNeedleAngle(0);
+      onFinish(request.candidates[winnerIndex].name);
+      return;
+    }
+
+    const duration = 5600;
+    let startedAt: number | null = null;
+    let previousAt: number | null = null;
+    let previousAngle = start;
+    let crossed = Math.floor(start / step);
+    let kickAt = -Infinity;
+    let kickAmount = 0;
+    let frame = 0;
+    const animate = (timestamp: number) => {
+      if (startedAt === null) startedAt = timestamp;
+      const elapsed = timestamp - startedAt;
+      const progress = Math.min(1, elapsed / duration);
+      const eased = wheelEasing(progress);
+      const angle = start + (target - start) * eased;
+      const crossing = wheelBoundaryCrossing(
+        previousAngle,
+        angle,
+        previousAt ?? timestamp,
+        timestamp,
+        step,
+        crossed,
+      );
+      if (crossing) {
+        kickAt = crossing.time;
+        kickAmount = Math.max(14, Math.min(26, 14 + crossing.speed * 2.4));
+        crossed = crossing.segment;
+      }
+      const age = timestamp - kickAt;
+      const kick = wheelNeedleKick(age, kickAmount);
+      rotationRef.current = angle;
+      setRotation(angle);
+      setNeedleAngle(kick);
+      previousAngle = angle;
+      previousAt = timestamp;
+      if (progress < 1) frame = requestAnimationFrame(animate);
+      else {
+        rotationRef.current = target;
+        setRotation(target);
+        setNeedleAngle(0);
+        onFinish(request.candidates[winnerIndex].name);
+      }
+    };
+    frame = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(frame);
+  }, [request, onFinish]);
+
+  const count = candidates.length;
+  const fontSize = count <= 5 ? 15 : count <= 10 ? 13 : count <= 20 ? 11 : 10;
+  const limit = count <= 5 ? 16 : count <= 10 ? 13 : count <= 20 ? 10 : 8;
+  const radius = count <= 5 ? 124 : count <= 10 ? 118 : 112;
+  return (
+    <svg
+      className="wheel-v3-svg"
+      viewBox="0 0 400 400"
+      role="img"
+      aria-label={count ? `Vòng quay gồm ${count} người tham gia` : "Vòng quay chưa có người tham gia"}
+    >
+      <circle cx="200" cy="200" r="191" fill="#fffaf1" stroke="#e9e9df" />
+      <circle cx="200" cy="200" r="181" fill="#fff" />
+      {Array.from({ length: 48 }, (_, index) => {
+        const angle = ((index * 7.5 - 90) * Math.PI) / 180;
+        return (
+          <circle
+            key={`bead-${index}`}
+            cx={200 + 185 * Math.cos(angle)}
+            cy={200 + 185 * Math.sin(angle)}
+            r={index % 4 === 0 ? 2.2 : 1.5}
+            fill={index % 4 === 0 ? "#e5b985" : "#eedbc4"}
+          />
+        );
+      })}
+      <g transform={`rotate(${rotation} 200 200)`}>
+        {count === 1 ? (
+          <circle cx="200" cy="200" r="170" fill={wheelColor(0)} stroke="#fff" strokeWidth="2.2" />
+        ) : (
+          candidates.map((candidate, index) => (
+            <path
+              key={candidate.id}
+              d={wheelSectorPath(index, count)}
+              fill={wheelColor(index)}
+              stroke="#fff"
+              strokeWidth="2.2"
+              strokeLinejoin="round"
+            />
+          ))
+        )}
+        {candidates.map((candidate, index) => {
+          const mid = -90 + (index + 0.5) * (360 / count);
+          const radians = (mid * Math.PI) / 180;
+          const x = 200 + radius * Math.cos(radians);
+          const y = 200 + radius * Math.sin(radians);
+          let labelRotation = mid + 90;
+          if (labelRotation > 90 && labelRotation < 270) labelRotation += 180;
+          const lines = wheelLabelLines(candidate.name, limit);
+          return (
+            <text
+              key={`name-${candidate.id}`}
+              x={x}
+              y={y - ((lines.length - 1) * fontSize * 0.56)}
+              textAnchor="middle"
+              dominantBaseline="middle"
+              transform={`rotate(${labelRotation} ${x} ${y})`}
+              fontSize={fontSize}
+              fontWeight="700"
+              fill="#294238"
+              letterSpacing=".05"
+            >
+              <title>{candidate.name}</title>
+              {lines.map((line, lineIndex) => (
+                <tspan key={`${candidate.id}-${lineIndex}`} x={x} dy={lineIndex ? fontSize * 1.12 : 0}>
+                  {line}
+                </tspan>
+              ))}
+            </text>
+          );
+        })}
+      </g>
+      <g transform="translate(177.04 -6) scale(.82)">
+        <g transform={`rotate(${needleAngle} 28 8)`}>
+          <path
+            d="M28 52 8.3 17.2A10 10 0 0 1 17 2h22a10 10 0 0 1 8.7 15.2Z"
+            fill="#304638"
+            stroke="#fff8e9"
+            strokeWidth="3"
+            strokeLinejoin="round"
+          />
+          <circle cx="28" cy="13" r="4" fill="#f9b16c" />
+        </g>
+      </g>
+      <circle cx="200" cy="200" r="34" fill="#fff8e9" stroke="#e9d9bd" />
+      <path
+        d="M190 186v19m5-19v19m-10-12h10m-5 12v10m20-29v29m0-29c-5 3-6 10-6 15h6"
+        fill="none"
+        stroke="#294238"
+        strokeWidth="2.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 const sortMenuItems = <T extends { category: string; standalone: boolean }>(
   items: T[],
 ) =>
@@ -148,9 +336,10 @@ export default function Home() {
       winner: Member;
       candidates: Member[];
     } | null>(null),
-    [rot, setRot] = useState(0),
     [spinning, setSpinning] = useState(false),
     [now, setNow] = useState(() => Date.now());
+  const [wheelRequest, setWheelRequest] = useState<WheelRequest | null>(null);
+  const wheelRequestId = useRef(0);
   const dateRef = useRef(date);
   const previousItemsRef = useRef<Item[]>([]);
   useEffect(() => {
@@ -384,14 +573,13 @@ export default function Home() {
         >,
       ),
   );
-  const candidates = (
-    spin?.candidates ||
-    data?.members.filter(
-      (m) =>
-        m.active && m.eligible && data.orders.some((o) => o.member_id === m.id),
-    ) ||
-    []
-  ).filter((m) => !excluded.includes(m.id));
+  const candidates = spin
+    ? spin.candidates
+    : eligibleWheelCandidates(
+        data?.members || [],
+        new Set(data?.orders.map((order) => order.member_id) || []),
+        excluded,
+      );
   function editMenu() {
     setDraft(sortMenuItems(data?.items || []));
     setPrice(data?.menu?.price || data?.settings.price || 40000);
@@ -399,24 +587,34 @@ export default function Home() {
     setTab("Menu hôm nay");
   }
   async function spinWheel() {
+    if (busy || spinning) return;
     setBusy(true);
     try {
       const v = await api("spin", { excluded, reason });
+      if (!Array.isArray(v.candidates) || !v.candidates.length)
+        throw Error("Vòng quay chưa có người tham gia.");
+      const winnerIndex = v.candidates.findIndex(
+        (candidate: Member) => candidate.id === v.winner.id,
+      );
+      if (winnerIndex < 0)
+        throw Error("Kết quả vòng quay không hợp lệ. Vui lòng thử lại.");
       setSpin(v);
       setSpinning(true);
-      const index = v.candidates.findIndex((m: Member) => m.id === v.winner.id);
-      const angle = 360 / v.candidates.length;
-      setRot((r) => r + (2160 - (r % 360)) + (360 - (index + 0.5) * angle));
-      setTimeout(() => {
-        setSpinning(false);
-        setNotice(`🎉 ${v.winner.name} là đại sứ cơm trưa hôm nay!`);
-      }, 6000);
+      setWheelRequest({
+        id: ++wheelRequestId.current,
+        candidates: v.candidates,
+        winnerId: v.winner.id,
+      });
     } catch (e) {
       setNotice((e as Error).message);
     } finally {
       setBusy(false);
     }
   }
+  const handleWheelFinish = useCallback((winner: string) => {
+    setSpinning(false);
+    setNotice(`🎉 ${winner} là đại sứ cơm trưa hôm nay!`);
+  }, []);
   function exportCSV() {
     const rows = [
       ["Ngày", "Thành viên", "Suất", "Tiền", "Thanh toán"],
@@ -1427,106 +1625,106 @@ export default function Home() {
               )}
               {tab === "Vòng quay" && (
                 <section className="card wheel-panel">
-                  <span className="eyebrow">ĐẠI SỨ CƠM TRƯA</span>
-                  <h2>Một vòng quay, một niềm vui!</h2>
-                  <p>Ưu tiên người có ít lần lấy cơm đã xác nhận nhất.</p>
-                  <div className="wheel-wrap">
-                    <div className="pointer">▼</div>
-                    <div
-                      className="wheel"
-                      style={{
-                        transform: `rotate(${rot}deg)`,
-                        background: candidates.length
-                          ? `conic-gradient(${candidates
-                              .map((_, i) => {
-                                const slice = 360 / candidates.length;
-                                const gap = Math.min(1.25, slice * 0.06);
-                                return `${wheelColor(i)} ${i * slice + gap}deg ${(i + 1) * slice - gap}deg`;
-                              })
-                              .join(",")})`
-                          : "#fae9d7",
-                      }}
-                    >
-                      {candidates.map((m, i) => (
-                        <span
-                          key={m.id}
-                          style={{
-                            transform: `translate(-50%, -50%) rotate(${((i + 0.5) * 360) / candidates.length}deg) translateY(-128px) rotate(${-((i + 0.5) * 360) / candidates.length}deg)`,
-                          }}
-                        >
-                          {m.name}
-                        </span>
-                      ))}
-                      <div className="wheel-center">
-                        <Utensils />
+                  <div className="wheel-v3-layout">
+                    <div className="wheel-v3-stage">
+                      <WheelV3
+                        candidates={candidates}
+                        request={wheelRequest}
+                        onFinish={handleWheelFinish}
+                      />
+                    </div>
+                    <div className="wheel-v3-controls">
+                      <span className="eyebrow">ĐẠI SỨ CƠM TRƯA</span>
+                      <h2>Chọn người may mắn</h2>
+                      <p>Vòng quay ưu tiên người ít lần đi lấy cơm đã xác nhận.</p>
+                      <div className="wheel-v3-participants" aria-live="polite">
+                        {candidates.length ? (
+                          candidates.map((candidate, index) => (
+                            <span className="wheel-v3-chip" key={candidate.id} title={candidate.name}>
+                              <i style={{ background: wheelColor(index) }} />
+                              {candidate.name}
+                            </span>
+                          ))
+                        ) : (
+                          <p className="wheel-v3-empty">Chưa có người đăng ký đủ điều kiện hôm nay.</p>
+                        )}
                       </div>
+                      <button
+                        className="primary wheel-v3-spin"
+                        disabled={busy || spinning || !candidates.length}
+                        onClick={() => void spinWheel()}
+                      >
+                        <Dices size={19} />
+                        {spinning ? "ĐANG QUAY…" : "QUAY NGAY"}
+                      </button>
+                      {spin && !spinning && (
+                        <div className="wheel-v3-result" aria-live="polite">
+                          <div className="wheel-v3-confetti" aria-hidden="true">
+                            {Array.from({ length: 10 }, (_, index) => (
+                              <i
+                                key={index}
+                                style={{
+                                  left: `${8 + ((index * 37) % 84)}%`,
+                                  top: `${12 + ((index * 19) % 64)}%`,
+                                  background: wheelColor(index),
+                                  animationDelay: `${(index % 5) * 45}ms`,
+                                }}
+                              />
+                            ))}
+                          </div>
+                          <span className="eyebrow">NGƯỜI ĐƯỢC CHỌN</span>
+                          <h3>🎉 {spin.winner.name}</h3>
+                          <div>
+                            <button
+                              className="primary"
+                              disabled={busy}
+                              onClick={() => void run("confirm", { spin: spin.spin })}
+                            >
+                              Xác nhận đi lấy cơm
+                            </button>
+                            <button
+                              onClick={() =>
+                                void copy(`Hôm nay ${spin.winner.name} đi lấy cơm cho cả nhóm!`)
+                              }
+                            >
+                              Copy kết quả
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                      <label className="wheel-v3-reason">
+                        Lý do quay lại
+                        <input value={reason} onChange={(e) => setReason(e.target.value)} />
+                      </label>
+                      <details className="wheel-v3-exclusions">
+                        <summary>Loại trừ người bận / nghỉ phép</summary>
+                        <div>
+                          {data.members
+                            .filter(
+                              (m) =>
+                                m.active &&
+                                data.orders.some((order) => order.member_id === m.id),
+                            )
+                            .map((m) => (
+                              <label key={m.id}>
+                                <input
+                                  type="checkbox"
+                                  checked={excluded.includes(m.id)}
+                                  onChange={(e) =>
+                                    setExcluded(
+                                      e.target.checked
+                                        ? [...excluded, m.id]
+                                        : excluded.filter((id) => id !== m.id),
+                                    )
+                                  }
+                                />
+                                {m.name}
+                              </label>
+                            ))}
+                        </div>
+                      </details>
                     </div>
                   </div>
-                  <p className="wheel-participants">
-                    {candidates.length
-                      ? `${candidates.length} người tham gia: ${candidates.map((m) => m.name).join(" · ")}`
-                      : "Chưa có người đăng ký hôm nay"}
-                  </p>
-                  <button
-                    className="primary"
-                    disabled={busy || spinning}
-                    onClick={() => void spinWheel()}
-                  >
-                    <Dices size={20} />
-                    {spinning ? "Đang quay…" : "QUAY NGAY"}
-                  </button>
-                  {spin && !spinning && (
-                    <div className="result">
-                      <h2>🎉 {spin.winner.name}</h2>
-                      <button
-                        disabled={busy}
-                        onClick={() => void run("confirm", { spin: spin.spin })}
-                      >
-                        Xác nhận thực tế đi lấy cơm
-                      </button>
-                      <button
-                        onClick={() =>
-                          void copy(
-                            `Hôm nay ${spin.winner.name} đi lấy cơm cho cả nhóm!`,
-                          )
-                        }
-                      >
-                        Copy kết quả
-                      </button>
-                    </div>
-                  )}
-                  <label>
-                    Lý do quay lại
-                    <input
-                      value={reason}
-                      onChange={(e) => setReason(e.target.value)}
-                    />
-                  </label>
-                  <details>
-                    <summary>Loại trừ người bận / nghỉ phép</summary>
-                    {data.members
-                      .filter(
-                        (m) =>
-                          m.active &&
-                          data.orders.some((order) => order.member_id === m.id),
-                      )
-                      .map((m) => (
-                        <label key={m.id}>
-                          <input
-                            type="checkbox"
-                            checked={excluded.includes(m.id)}
-                            onChange={(e) =>
-                              setExcluded(
-                                e.target.checked
-                                  ? [...excluded, m.id]
-                                  : excluded.filter((id) => id !== m.id),
-                              )
-                            }
-                          />
-                          {m.name}
-                        </label>
-                      ))}
-                  </details>
                 </section>
               )}
               {tab === "Lịch sử" && (
