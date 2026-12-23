@@ -686,19 +686,33 @@ export default function Home() {
                               </div>
                               <button
                                 title="Chọn tổ hợp món này"
-                                onClick={() => {
-                                  setCart(
-                                    order.portions.map((portion) => ({
-                                      ...portion,
-                                    })),
-                                  );
-                                  setSelected([]);
-                                  setNotice(
-                                    `Đã sao chép món của ${order.name}`,
-                                  );
+                                disabled={
+                                  busy ||
+                                  menuLocked ||
+                                  (!member && !newName.trim())
+                                }
+                                onClick={async () => {
+                                  if (!member && !newName.trim()) return;
+                                  if (
+                                    await run(
+                                      "order",
+                                      {
+                                        member: member || undefined,
+                                        memberName: newName.trim() || undefined,
+                                        portions: order.portions,
+                                      },
+                                      `Đã thêm món của ${order.name} vào đơn!`,
+                                    )
+                                  ) {
+                                    setCart([]);
+                                    setSelected([]);
+                                    setNewName("");
+                                  }
                                 }}
                               >
-                                Copy món
+                                {member || newName.trim()
+                                  ? "Copy món vào đơn"
+                                  : "Chọn người trước"}
                               </button>
                             </div>
                           ))
