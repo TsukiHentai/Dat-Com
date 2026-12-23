@@ -1075,13 +1075,24 @@ export default function Home() {
                         {it.image_url && (
                           <button
                             type="button"
-                            onClick={() =>
-                              setDraft((current) =>
-                                current.map((item, j) =>
-                                  i === j ? { ...item, image_url: null } : item,
-                                ),
-                              )
-                            }
+                            disabled={busy}
+                            onClick={async () => {
+                              if (
+                                await run(
+                                  "delete-dish-image",
+                                  { name: it.name },
+                                  "Đã xóa ảnh khỏi menu và kho món",
+                                )
+                              ) {
+                                setDraft((current) =>
+                                  current.map((item) =>
+                                    fold(item.name) === fold(it.name)
+                                      ? { ...item, image_url: null }
+                                      : item,
+                                  ),
+                                );
+                              }
+                            }}
                           >
                             Xóa ảnh
                           </button>

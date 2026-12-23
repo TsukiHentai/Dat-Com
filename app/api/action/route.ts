@@ -73,7 +73,16 @@ export async function POST(req: NextRequest) {
           dishCatalog,
         };
       }
-      if (b.action === "members") {
+      if (b.action === "delete-dish-image") {
+        const nameKey = fold(str.parse(b.name));
+        await tx`UPDATE dish_catalog SET image_url=null,updated_at=now() WHERE group_id=${g.id} AND name_key=${nameKey}`;
+        const matching =
+          await tx`SELECT mi.id,mi.name FROM menu_items mi JOIN menus me ON me.id=mi.menu_id WHERE me.group_id=${g.id}`;
+        for (const item of matching.filter(
+          (item) => fold(item.name) === nameKey,
+        ))
+          await tx`UPDATE menu_items SET image_url=null WHERE id=${item.id}`;
+      } else if (b.action === "members") {
         for (const name of z.array(str).max(100).parse(b.names))
           await tx`INSERT INTO members(group_id,name) VALUES(${g.id},${name}) ON CONFLICT DO NOTHING`;
       } else if (b.action === "member")
