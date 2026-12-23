@@ -86,6 +86,11 @@ export type Portion = {
   price?: number;
   names?: string[];
 };
+export function portionKey(portion: Portion) {
+  const names = (portion.names || []).map((name) => fold(name.trim())).filter(Boolean);
+  const dishes = names.length ? names.sort() : [...portion.items].sort();
+  return `${dishes.join("|")}::${fold(portion.note.trim())}`;
+}
 export function totals(orders: { portions: Portion[] }[]) {
   return orders.reduce(
     (a, o) => {
@@ -109,7 +114,7 @@ export function message(
   for (const order of orders)
     for (const portion of order.portions) {
       const names = portion.names || [];
-      const key = [...portion.items].sort().join("|") + "|" + portion.note;
+      const key = portionKey(portion);
       const current = grouped.get(key);
       if (current) {
         if (!current.people.includes(order.name))

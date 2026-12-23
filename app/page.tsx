@@ -27,6 +27,7 @@ import {
   totals,
   message,
   categories,
+  portionKey,
   Portion,
 } from "@/lib/domain";
 type Item = {
@@ -359,7 +360,7 @@ export default function Home() {
       .reduce(
         (groups, entry) => {
           const { order, portion } = entry;
-          const key = [...portion.items].sort().join("|") + "|" + portion.note;
+          const key = portionKey(portion);
           const current = groups[key];
           groups[key] = current
             ? {
