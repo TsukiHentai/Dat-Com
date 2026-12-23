@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createHash, randomInt, timingSafeEqual } from "node:crypto";
+import { randomInt } from "node:crypto";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { db } from "../../../lib/db";
@@ -7,8 +7,6 @@ import { fold } from "../../../lib/domain";
 
 const uuid = z.uuid();
 const str = z.string().trim().min(1).max(200);
-const defaultAdminPasswordHash =
-  "1caeb23f12e44e32b8093f3a88fa35f7472a8f5026085652027d55894b38f8eb";
 async function context() {
   const sql = db();
   const [created] =
@@ -31,40 +29,16 @@ async function context() {
     });
   }
   await sql`INSERT INTO settings(group_id) VALUES(${g.id}) ON CONFLICT(group_id) DO NOTHING`;
-  return { sql, g, sid, jar, admin: jar.get("lunch-admin")?.value === "1" };
+  return { sql, g, sid };
 }
 export async function POST(req: NextRequest) {
   try {
     const b = await req.json();
-    const { sql, g, sid, jar, admin } = await context();
+    const { sql, g, sid } = await context();
     const date = z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/)
       .parse(b.date);
-    if (b.action === "admin-login") {
-      const password = z.string().min(1).max(200).parse(b.password);
-      const actual = Buffer.from(
-        createHash("sha256").update(password).digest("hex"),
-        "utf8",
-      );
-      const expected = Buffer.from(
-        process.env.ADMIN_PASSWORD_HASH || defaultAdminPasswordHash,
-        "utf8",
-      );
-      if (
-        actual.length !== expected.length ||
-        !timingSafeEqual(actual, expected)
-      )
-        throw Error("Mật khẩu quản trị không đúng");
-      jar.set("lunch-admin", "1", {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
-        path: "/",
-        maxAge: 28800,
-      });
-      return NextResponse.json({ ok: true, admin: true });
-    }
     const result = await sql.begin(async (tx) => {
       await tx`SELECT id FROM groups WHERE id=${g.id} FOR UPDATE`;
       const [menu] =
@@ -89,7 +63,7 @@ export async function POST(req: NextRequest) {
         return {
           group: { id: g.id, name: "CƠM TRƯA 365" },
           settings: settings.value,
-          admin,
+          admin: true,
           members,
           menu,
           items,
@@ -111,7 +85,6 @@ export async function POST(req: NextRequest) {
             b.avatar || "",
           )} WHERE id=${uuid.parse(b.id)} AND group_id=${g.id}`;
       else if (b.action === "settings") {
-        if (!admin) throw Error("Cần mật khẩu quản trị để mở cài đặt");
         const v = z
           .object({
             price: z.number().int().min(0).max(10000000),
@@ -126,7 +99,6 @@ export async function POST(req: NextRequest) {
             AND date >= (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
             AND NOT EXISTS (SELECT 1 FROM orders WHERE orders.menu_id=menus.id)`;
       } else if (b.action === "dish-catalog") {
-        if (!admin) throw Error("Cần mật khẩu quản trị để cài đặt món");
         const dishes = z
           .array(
             z.object({

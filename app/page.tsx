@@ -182,24 +182,6 @@ export default function Home() {
       setBusy(false);
     }
   }
-  async function openAdminSettings() {
-    if (data?.admin) {
-      setTab("Thêm");
-      return;
-    }
-    const password = window.prompt("Nhập mật khẩu quản trị");
-    if (!password) return;
-    try {
-      await api("admin-login", { password });
-      setData((previous) =>
-        previous ? { ...previous, admin: true } : previous,
-      );
-      setTab("Thêm");
-      setNotice("Đã mở quyền quản trị trong phiên này");
-    } catch (e) {
-      setNotice((e as Error).message);
-    }
-  }
   async function copy(text: string) {
     try {
       await navigator.clipboard.writeText(text);
@@ -362,9 +344,7 @@ export default function Home() {
             <button
               key={label}
               className={tab === label ? "active" : ""}
-              onClick={() =>
-                label === "Thêm" ? void openAdminSettings() : setTab(label)
-              }
+              onClick={() => setTab(label)}
             >
               <Icon size={20} />
               <span>{label}</span>
@@ -1265,7 +1245,7 @@ export default function Home() {
                   </p>
                   <button
                     className="primary"
-                    disabled={busy || spinning || !data.admin}
+                    disabled={busy || spinning}
                     onClick={() => void spinWheel()}
                   >
                     <Dices size={20} />
