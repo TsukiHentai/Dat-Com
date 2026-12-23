@@ -86,6 +86,22 @@ const tabs = [
   ["Lịch sử", History],
   ["Thêm", Settings],
 ] as const;
+const menuCategoryOrder: Record<string, number> = {
+  "Món chính": 0,
+  "Món rau": 1,
+  "Món canh": 2,
+  "Món khác": 3,
+  "Món phụ": 4,
+  "Tráng miệng": 5,
+};
+const sortMenuItems = <T extends { category: string; standalone: boolean }>(
+  items: T[],
+) =>
+  [...items].sort(
+    (a, b) =>
+      (a.standalone ? 99 : (menuCategoryOrder[a.category] ?? 6)) -
+      (b.standalone ? 99 : (menuCategoryOrder[b.category] ?? 6)),
+  );
 export default function Home() {
   const [date, setDate] = useState(today()),
     [tab, setTab] = useState("Đặt cơm"),
@@ -259,7 +275,7 @@ export default function Home() {
     []
   ).filter((m) => !excluded.includes(m.id));
   function editMenu() {
-    setDraft(data?.items || []);
+    setDraft(sortMenuItems(data?.items || []));
     setPrice(data?.menu?.price || data?.settings.price || 40000);
     setCutoff(data?.settings.cutoff || "10:30");
     setTab("Menu hôm nay");
@@ -601,7 +617,7 @@ export default function Home() {
                         </div>
                       ) : (
                         <div className="food-grid">
-                          {data.items
+                          {sortMenuItems(data.items)
                             .filter(
                               (i) =>
                                 fold(i.name).includes(fold(search)) &&
@@ -928,7 +944,7 @@ export default function Home() {
                       onClick={() => {
                         try {
                           const p = parseMenu(raw, date);
-                          setDraft(p.items);
+                          setDraft(sortMenuItems(p.items));
                           setDate(p.date);
                           setNotice(
                             p.warnings.join("\n") ||
