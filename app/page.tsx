@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, memo } from "react";
 import {
   Utensils,
   ClipboardList,
@@ -33,9 +33,9 @@ import {
 import {
   wheelColor,
   wheelEasing,
-  wheelNeedleKick,
+  advanceWheelNeedle,
   wheelTargetRotation,
-  wheelBoundaryCrossing,
+  wheelBoundaryCrossings,
   eligibleWheelCandidates,
 } from "@/lib/wheel";
 type Item = {
@@ -127,7 +127,7 @@ const wheelLabelLines = (name: string, limit: number) => {
   return [line1, line2];
 };
 type WheelRequest = { id: number; candidates: Member[]; winnerId: string };
-function WheelV3({
+const WheelV3 = memo(function WheelV3({
   candidates,
   request,
   onFinish,
@@ -136,8 +136,8 @@ function WheelV3({
   request: WheelRequest | null;
   onFinish: (winner: string) => void;
 }) {
-  const [rotation, setRotation] = useState(0);
-  const [needleAngle, setNeedleAngle] = useState(0);
+  const rotorRef = useRef<SVGGElement>(null);
+  const needleRef = useRef<SVGGElement>(null);
   const rotationRef = useRef(0);
   useEffect(() => {
     if (!request) return;
@@ -153,8 +153,8 @@ function WheelV3({
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduceMotion) {
       rotationRef.current = target;
-      setRotation(target);
-      setNeedleAngle(0);
+      rotorRef.current?.setAttribute("transform", `rotate(${target} 200 200)`);
+      needleRef.current?.setAttribute("transform", "rotate(0 28 8)");
       onFinish(request.candidates[winnerIndex].name);
       return;
     }
@@ -164,8 +164,8 @@ function WheelV3({
     let previousAt: number | null = null;
     let previousAngle = start;
     let crossed = Math.floor(start / step);
-    let kickAt = -Infinity;
-    let kickAmount = 0;
+    let needleAt: number | null = null;
+    let needleMotion = { angle: 0, velocity: 0 };
     let frame = 0;
     const animate = (timestamp: number) => {
       if (startedAt === null) startedAt = timestamp;
@@ -173,7 +173,7 @@ function WheelV3({
       const progress = Math.min(1, elapsed / duration);
       const eased = wheelEasing(progress);
       const angle = start + (target - start) * eased;
-      const crossing = wheelBoundaryCrossing(
+      const crossings = wheelBoundaryCrossings(
         previousAngle,
         angle,
         previousAt ?? timestamp,
@@ -181,24 +181,38 @@ function WheelV3({
         step,
         crossed,
       );
-      if (crossing) {
-        kickAt = crossing.time;
-        kickAmount = Math.max(14, Math.min(26, 14 + crossing.speed * 2.4));
+      for (const crossing of crossings) {
+        needleMotion = advanceWheelNeedle(
+          needleMotion,
+          crossing.time - (needleAt ?? crossing.time),
+          Math.max(14, Math.min(26, 14 + crossing.speed * 2.4)),
+        );
+        needleAt = crossing.time;
         crossed = crossing.segment;
       }
-      const age = timestamp - kickAt;
-      const kick = wheelNeedleKick(age, kickAmount);
       rotationRef.current = angle;
-      setRotation(angle);
-      setNeedleAngle(kick);
+      rotorRef.current?.setAttribute("transform", `rotate(${angle} 200 200)`);
+      needleMotion = advanceWheelNeedle(
+        needleMotion,
+        timestamp - (needleAt ?? timestamp),
+      );
+      needleAt = timestamp;
+      needleRef.current?.setAttribute(
+        "transform",
+        `rotate(${needleMotion.angle} 28 8)`,
+      );
       previousAngle = angle;
       previousAt = timestamp;
       if (progress < 1) frame = requestAnimationFrame(animate);
       else {
         rotationRef.current = target;
-        setRotation(target);
-        setNeedleAngle(0);
-        onFinish(request.candidates[winnerIndex].name);
+        rotorRef.current?.setAttribute("transform", `rotate(${target} 200 200)`);
+        if (needleMotion.angle !== 0 || needleMotion.velocity !== 0)
+          frame = requestAnimationFrame(animate);
+        else {
+          needleRef.current?.setAttribute("transform", "rotate(0 28 8)");
+          onFinish(request.candidates[winnerIndex].name);
+        }
       }
     };
     frame = requestAnimationFrame(animate);
@@ -230,7 +244,7 @@ function WheelV3({
           />
         );
       })}
-      <g transform={`rotate(${rotation} 200 200)`}>
+      <g ref={rotorRef} transform="rotate(0 200 200)">
         {count === 1 ? (
           <circle cx="200" cy="200" r="170" fill={wheelColor(0)} stroke="#fff" strokeWidth="2.2" />
         ) : (
@@ -277,7 +291,7 @@ function WheelV3({
         })}
       </g>
       <g transform="translate(177.04 -6) scale(.82)">
-        <g transform={`rotate(${needleAngle} 28 8)`}>
+        <g ref={needleRef} transform="rotate(0 28 8)">
           <path
             d="M28 52 8.3 17.2A10 10 0 0 1 17 2h22a10 10 0 0 1 8.7 15.2Z"
             fill="#304638"
@@ -299,7 +313,7 @@ function WheelV3({
       />
     </svg>
   );
-}
+});
 const sortMenuItems = <T extends { category: string; standalone: boolean }>(
   items: T[],
 ) =>

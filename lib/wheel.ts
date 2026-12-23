@@ -46,15 +46,50 @@ export function wheelIndexAtPointer(rotation: number, count: number): number | n
   return Math.min(count - 1, Math.floor(mod(-rotation, 360) / step));
 }
 
-export const wheelEasing = (progress: number) =>
-  1 - (1 - Math.max(0, Math.min(1, progress))) ** 4;
+export function wheelEasing(progress: number) {
+  const p = Math.max(0, Math.min(1, progress));
+  const accelerationEnd = 0.08;
+  const decelerationStart = 0.58;
+  const accelerationArea = accelerationEnd * 0.5;
+  const cruiseArea = decelerationStart - accelerationEnd;
+  const decelerationLength = 1 - decelerationStart;
+  const totalArea = accelerationArea + cruiseArea + decelerationLength * 0.5;
+  if (p <= accelerationEnd) {
+    const u = p / accelerationEnd;
+    return (accelerationEnd * (u ** 3 - 0.5 * u ** 4)) / totalArea;
+  }
+  if (p <= decelerationStart)
+    return (accelerationArea + p - accelerationEnd) / totalArea;
+  const u = (p - decelerationStart) / decelerationLength;
+  return (
+    accelerationArea +
+    cruiseArea +
+    decelerationLength * (u - u ** 3 + 0.5 * u ** 4)
+  ) / totalArea;
+}
 
-export const wheelNeedleKick = (age: number, amplitude: number) =>
-  age <= 0 || age >= 200
-    ? 0
-    : age < 24
-      ? (-amplitude * age) / 24
-      : -amplitude * Math.exp(-(age - 24) / 65) * Math.cos((age - 24) / 20);
+export type WheelNeedleMotion = { angle: number; velocity: number };
+
+export function advanceWheelNeedle(
+  motion: WheelNeedleMotion,
+  elapsedMs: number,
+  kickAmplitude = 0,
+): WheelNeedleMotion {
+  let angle = motion.angle;
+  let velocity = motion.velocity - Math.max(0, kickAmplitude) * 0.04;
+  let remaining = Math.max(0, elapsedMs);
+  const spring = 0.0064;
+  const damping = 0.085;
+  while (remaining > 0) {
+    const step = Math.min(4, remaining);
+    velocity += (-spring * angle - damping * velocity) * step;
+    angle += velocity * step;
+    remaining -= step;
+  }
+  if (Math.abs(angle) < 0.015 && Math.abs(velocity) < 0.001)
+    return { angle: 0, velocity: 0 };
+  return { angle, velocity };
+}
 
 export function eligibleWheelCandidates<
   T extends { id: string; active: boolean; eligible: boolean },
@@ -69,7 +104,7 @@ export function eligibleWheelCandidates<
   );
 }
 
-export function wheelBoundaryCrossing(
+export function wheelBoundaryCrossings(
   previousAngle: number,
   angle: number,
   previousTime: number,
@@ -78,16 +113,20 @@ export function wheelBoundaryCrossing(
   previousSegment: number,
 ) {
   const segment = Math.floor(angle / step);
-  if (segment <= previousSegment) return null;
-  const boundary = segment * step;
+  if (segment <= previousSegment) return [];
   const interval = Math.max(1, time - previousTime);
-  const portion = Math.max(
-    0,
-    Math.min(1, (boundary - previousAngle) / Math.max(0.001, angle - previousAngle)),
-  );
-  return {
-    segment,
-    time: previousTime + interval * portion,
-    speed: (angle - previousAngle) / interval,
-  };
+  const angleDelta = Math.max(0.001, angle - previousAngle);
+  return Array.from({ length: segment - previousSegment }, (_, offset) => {
+    const crossedSegment = previousSegment + offset + 1;
+    const boundary = crossedSegment * step;
+    const portion = Math.max(
+      0,
+      Math.min(1, (boundary - previousAngle) / angleDelta),
+    );
+    return {
+      segment: crossedSegment,
+      time: previousTime + interval * portion,
+      speed: angleDelta / interval,
+    };
+  });
 }
