@@ -96,6 +96,8 @@ const menuCategoryOrder: Record<string, number> = {
   "Món phụ": 4,
   "Tráng miệng": 5,
 };
+const wheelColor = (index: number, count: number) =>
+  `hsl(${Math.round((24 + (index * 360) / Math.max(count, 1)) % 360)} 58% 42%)`;
 const sortMenuItems = <T extends { category: string; standalone: boolean }>(
   items: T[],
 ) =>
@@ -1421,7 +1423,13 @@ export default function Home() {
                       style={{
                         transform: `rotate(${rot}deg)`,
                         background: candidates.length
-                          ? `conic-gradient(${candidates.map((_, i) => `${["#f97316", "#fbbf70", "#48866b", "#f3dfb9"][i % 4]} ${(i * 360) / candidates.length}deg ${((i + 1) * 360) / candidates.length}deg`).join(",")})`
+                          ? `conic-gradient(${candidates
+                              .map((_, i) => {
+                                const slice = 360 / candidates.length;
+                                const gap = Math.min(1.25, slice * 0.06);
+                                return `${wheelColor(i, candidates.length)} ${i * slice + gap}deg ${(i + 1) * slice - gap}deg`;
+                              })
+                              .join(",")})`
                           : "#fae9d7",
                       }}
                     >

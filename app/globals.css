@@ -925,7 +925,7 @@ header {
   position: absolute;
   top: 50%;
   left: 50%;
-  font-size: 10px;
+  font-size: 11px;
   width: 92px;
   text-align: center;
   white-space: nowrap;
@@ -933,6 +933,8 @@ header {
   text-overflow: ellipsis;
   color: white;
   font-weight: 700;
+  letter-spacing: 0.01em;
+  text-shadow: 0 1px 3px #17241f99;
   z-index: 1;
   pointer-events: none;
 }
@@ -947,6 +949,8 @@ header {
   border-radius: 50%;
   display: grid;
   place-items: center;
+  border: 1px solid #e7e8df;
+  box-shadow: 0 3px 14px #17241f2b;
 }
 .wheel-panel > label {
   max-width: 400px;
