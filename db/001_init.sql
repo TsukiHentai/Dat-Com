@@ -22,6 +22,7 @@ DO $$ BEGIN
  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='orders' AND column_name='late') THEN ALTER TABLE orders ADD COLUMN late boolean NOT NULL DEFAULT false; END IF;
  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='menu_items' AND column_name='standalone') THEN ALTER TABLE menu_items ADD COLUMN standalone boolean NOT NULL DEFAULT false; END IF;
  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='menu_items' AND column_name='image_url') THEN ALTER TABLE menu_items ADD COLUMN image_url text; END IF;
+ IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='dish_catalog' AND column_name='image_url') THEN ALTER TABLE dish_catalog ADD COLUMN image_url text; END IF;
 END $$;
 CREATE TABLE IF NOT EXISTS dish_catalog(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),group_id uuid NOT NULL REFERENCES groups,name text NOT NULL,name_key text NOT NULL,category text NOT NULL DEFAULT 'Món chính',price integer CHECK(price>=0),standalone boolean NOT NULL DEFAULT false,image_url text,created_at timestamptz DEFAULT now(),updated_at timestamptz DEFAULT now(),UNIQUE(group_id,name_key));
 UPDATE settings SET value=jsonb_set(value,'{price}','40000'::jsonb)
