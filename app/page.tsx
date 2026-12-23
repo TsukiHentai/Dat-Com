@@ -344,7 +344,9 @@ export default function Home() {
             <button
               key={label}
               className={tab === label ? "active" : ""}
-              onClick={() => setTab(label)}
+              onClick={() =>
+                label === "Menu hôm nay" ? editMenu() : setTab(label)
+              }
             >
               <Icon size={20} />
               <span>{label}</span>
@@ -942,9 +944,8 @@ export default function Home() {
                   </div>
                   {data.menu && (
                     <div className="alert">
-                      Đã có thực đơn ngày này. Thay đổi cần quyền quản trị; món
-                      đã có người đặt không thể xóa. Đơn cũ giữ nguyên tên và
-                      giá tại thời điểm đặt.
+                      Đã có thực đơn ngày này. Mọi người đều có thể chỉnh sửa;
+                      đơn cũ vẫn giữ nguyên tên và giá tại thời điểm đặt.
                     </div>
                   )}
                   <div className="actions">
