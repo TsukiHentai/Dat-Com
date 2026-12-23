@@ -562,14 +562,20 @@ header {
   height: 145px;
   min-height: 145px;
   max-height: 145px;
+  aspect-ratio: 4 / 3;
+  min-width: 0;
+  overflow: hidden;
   background: radial-gradient(ellipse at 45% 100%, #e9ddbf, #f8f2e4 70%);
   position: relative;
   display: grid;
   place-items: center;
 }
 .food-art > img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
+  max-width: none;
   object-fit: cover;
   object-position: center;
   display: block;
