@@ -218,6 +218,7 @@ export async function POST(req: NextRequest) {
               .array(
                 z.object({
                   items: z.array(uuid).min(1).max(20),
+                  names: z.array(z.string().max(200)).max(20).optional(),
                   quantity: z.number().int().min(1).max(100),
                   note: z.string().max(500),
                 }),
@@ -229,7 +230,22 @@ export async function POST(req: NextRequest) {
               await tx`SELECT value FROM settings WHERE group_id=${g.id}`;
             const available =
               await tx`SELECT * FROM menu_items WHERE menu_id=${menu.id} AND active AND NOT sold_out`;
-            const chosenSets = portions.map((p) =>
+            // A menu edit may replace item rows while another browser still
+            // has an older cart. Rebind stale IDs by the submitted item name
+            // only when there is one current, available match.
+            const currentPortions = portions.map((portion) => ({
+              ...portion,
+              items: portion.items.map((id, index) => {
+                if (available.some((item) => item.id === id)) return id;
+                const name = portion.names?.[index];
+                if (!name) return id;
+                const matches = available.filter(
+                  (item) => fold(item.name) === fold(name),
+                );
+                return matches.length === 1 ? matches[0].id : id;
+              }),
+            }));
+            const chosenSets = currentPortions.map((p) =>
               p.items.map((id) => available.find((i) => i.id === id)),
             );
             const hasStandalone = chosenSets.some((set) =>
@@ -242,7 +258,7 @@ export async function POST(req: NextRequest) {
               throw Error(
                 "Món mua lẻ không thể gọi chung với món trong suất cơm.",
               );
-            const priced = portions.map((p) => {
+            const priced = currentPortions.map((p) => {
               if (
                 new Set(p.items).size !== p.items.length ||
                 p.items.length > settings.value.maxItems

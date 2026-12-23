@@ -136,9 +136,42 @@ export default function Home() {
     [spinning, setSpinning] = useState(false),
     [now, setNow] = useState(() => Date.now());
   const dateRef = useRef(date);
+  const previousItemsRef = useRef<Item[]>([]);
   useEffect(() => {
     dateRef.current = date;
   }, [date]);
+  useEffect(() => {
+    const previous = previousItemsRef.current;
+    const current = data?.items ?? [];
+    if (previous.length) {
+      const remap = (id: string) => {
+        const available = current.filter((item) => !item.sold_out);
+        if (available.some((item) => item.id === id)) return id;
+        const oldItem = previous.find((item) => item.id === id);
+        if (!oldItem) return null;
+        const matches = available.filter(
+          (item) => fold(item.name) === fold(oldItem.name),
+        );
+        return matches.length === 1 ? matches[0].id || null : null;
+      };
+      setSelected((items) =>
+        items.flatMap((id) => {
+          const next = remap(id);
+          return next ? [next] : [];
+        }),
+      );
+      setCart((portions) =>
+        portions.flatMap((portion) => {
+          const items = portion.items.flatMap((id) => {
+            const next = remap(id);
+            return next ? [next] : [];
+          });
+          return items.length ? [{ ...portion, items }] : [];
+        }),
+      );
+    }
+    previousItemsRef.current = current;
+  }, [data?.items]);
   const api = useCallback(
     async (action: string, body: object = {}) => {
       const r = await fetch("/api/action", {
@@ -275,6 +308,16 @@ export default function Home() {
   const pending: Portion[] = selected.length
     ? [...cart, { items: selected, quantity, note }]
     : cart;
+  const orderPortions = (portions: Portion[]) =>
+    portions.map((portion) => ({
+      ...portion,
+      names: portion.items.map(
+        (id, index) =>
+          data?.items.find((item) => item.id === id)?.name ||
+          portion.names?.[index] ||
+          "",
+      ),
+    }));
   const estimated = pending.reduce(
     (s, p) =>
       s +
@@ -781,7 +824,7 @@ export default function Home() {
                                       {
                                         member: member || undefined,
                                         memberName: newName.trim() || undefined,
-                                        portions: order.portions,
+                                        portions: orderPortions(order.portions),
                                       },
                                       `Đã thêm món của ${order.name} vào đơn!`,
                                     )
@@ -956,7 +999,7 @@ export default function Home() {
                               {
                                 member: member || undefined,
                                 memberName: newName.trim() || undefined,
-                                portions: pending,
+                                portions: orderPortions(pending),
                               },
                               "Đã lưu đơn cơm!",
                             )
