@@ -210,6 +210,31 @@ export default function Home() {
       );
     }
   }
+  async function pasteDishImage(index: number) {
+    try {
+      if (!navigator.clipboard?.read)
+        throw Error("Trình duyệt không hỗ trợ dán ảnh từ clipboard");
+      const items = await navigator.clipboard.read();
+      const type = items
+        .flatMap((item) => item.types)
+        .find((value) => value.startsWith("image/"));
+      if (!type) throw Error("Clipboard chưa có ảnh");
+      const blob = await items
+        .find((item) => item.types.includes(type))!
+        .getType(type);
+      if (blob.size > 2_000_000) throw Error("Ảnh tối đa 2MB");
+      const reader = new FileReader();
+      reader.onload = () =>
+        setDraft((current) =>
+          current.map((item, i) =>
+            i === index ? { ...item, image_url: String(reader.result) } : item,
+          ),
+        );
+      reader.readAsDataURL(blob);
+    } catch (e) {
+      setNotice((e as Error).message);
+    }
+  }
   const stats = totals(data?.orders || []),
     mine = data?.orders.find((o) => o.member_id === member),
     noTodayMenu = date === today() && !data?.menu,
@@ -1055,6 +1080,12 @@ export default function Home() {
                             reader.readAsDataURL(file);
                           }}
                         />
+                        <button
+                          type="button"
+                          onClick={() => void pasteDishImage(i)}
+                        >
+                          Dán ảnh từ clipboard
+                        </button>
                       </label>
                       <label className="price-field">
                         Giá

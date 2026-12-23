@@ -765,6 +765,11 @@ header {
   padding: 4px;
   font-size: 9px;
 }
+.draft-row .image-field button {
+  padding: 6px 8px;
+  font-size: 9px;
+  white-space: nowrap;
+}
 .order-row {
   display: flex;
   align-items: center;
