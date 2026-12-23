@@ -211,6 +211,13 @@ export default function Home() {
     }
   }
   async function setDishImageFile(index: number, file: Blob) {
+    const dish = draft[index];
+    if (!dish?.name.trim()) {
+      setNotice("Nhập tên món trước khi dán ảnh.");
+      return;
+    }
+    if (busy) return;
+    setBusy(true);
     setNotice("Đang tối ưu ảnh…");
     const url = URL.createObjectURL(file);
     try {
@@ -241,15 +248,22 @@ export default function Home() {
       }
       if (result.length >= 1_900_000)
         throw Error("Không thể nén ảnh này. Vui lòng thử ảnh khác.");
+      await api("dish-image", { name: dish.name, image_url: result });
       setDraft((current) =>
-        current.map((item, i) =>
-          i === index ? { ...item, image_url: result } : item,
+        current.map((item) =>
+          fold(item.name) === fold(dish.name)
+            ? { ...item, image_url: result }
+            : item,
         ),
       );
-      setNotice("Đã tối ưu ảnh. Bấm Xác nhận lưu thực đơn để lưu lại.");
-    } catch {
-      setNotice("Không xử lý được ảnh. Hãy thử sao chép lại ảnh JPG hoặc PNG.");
+      await refresh();
+      setNotice("Đã tự lưu ảnh vào menu và kho món.");
+    } catch (error) {
+      setNotice(
+        `Chưa lưu được ảnh: ${(error as Error).message}. Vui lòng dán lại để thử lại.`,
+      );
     } finally {
+      setBusy(false);
       URL.revokeObjectURL(url);
     }
   }
