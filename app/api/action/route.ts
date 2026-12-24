@@ -1,14 +1,141 @@
 import { NextRequest, NextResponse } from "next/server";
-import { randomInt } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { isIP } from "node:net";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { db } from "../../../lib/db";
 import { fold } from "../../../lib/domain";
 import { memberIdentityKey, memberNameConflict } from "../../../lib/members";
+import { weekDates } from "../../../lib/calendar";
 
 const uuid = z.uuid();
 const str = z.string().trim().min(1).max(200);
-async function context() {
+const mutationActions = new Set([
+  "dish-image", "delete-dish-image", "members", "member", "settings",
+  "dish-catalog", "menu", "delete-order", "order", "cancel", "status",
+  "paid", "pickup-add", "pickup-remove", "pickup-paid",
+]);
+
+function requestMetadata(req: NextRequest) {
+  const candidate = process.env.TRUST_PROXY === "cloudflare"
+    ? req.headers.get("cf-connecting-ip")?.trim() || ""
+    : process.env.TRUST_PROXY === "real-ip"
+      ? req.headers.get("x-real-ip")?.trim() || ""
+      : "";
+  const ipAddress = isIP(candidate) ? candidate : null;
+  const userAgent = req.headers.get("user-agent") || "";
+  const device = /ipad|tablet/i.test(userAgent)
+    ? "Máy tính bảng"
+    : /mobile|iphone|android/i.test(userAgent)
+      ? "Điện thoại"
+      : userAgent
+        ? "Máy tính"
+        : "Thiết bị chưa xác định";
+  const browser = /edg\//i.test(userAgent)
+    ? "Edge"
+    : /firefox\//i.test(userAgent)
+      ? "Firefox"
+      : /chrome\//i.test(userAgent)
+        ? "Chrome"
+        : /safari\//i.test(userAgent)
+          ? "Safari"
+          : "Trình duyệt khác";
+  const os = /android/i.test(userAgent)
+    ? "Android"
+    : /iphone|ipad|ios/i.test(userAgent)
+      ? "iOS"
+      : /windows/i.test(userAgent)
+        ? "Windows"
+        : /mac os/i.test(userAgent)
+          ? "macOS"
+          : /linux/i.test(userAgent)
+            ? "Linux"
+            : "không rõ hệ điều hành";
+  return { ipAddress, deviceLabel: `${device} · ${browser}/${os}` };
+}
+
+function auditSignature(sid: string, secret: string) {
+  return createHmac("sha256", secret).update(sid).digest("hex");
+}
+
+function hasAuditAccess(req: NextRequest, sid: string) {
+  const secret = process.env.COMTRUA_AUDIT_PASSWORD;
+  if (!secret || secret.length < 16) return false;
+  const cookie = req.cookies.get("lunch-audit-admin")?.value || "";
+  const [cookieSid, signature] = cookie.split(".");
+  if (cookieSid !== sid || !signature) return false;
+  const actual = Buffer.from(signature);
+  const expected = Buffer.from(auditSignature(sid, secret));
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+async function appendActivity(
+  sql: ReturnType<typeof db>,
+  groupId: string,
+  sessionId: string | null,
+  action: string,
+  subjectId: string | null,
+  changes: Record<string, unknown>,
+  outcome: "success" | "rejected",
+  metadata: ReturnType<typeof requestMetadata>,
+) {
+  await sql`INSERT INTO activity_logs(group_id,session_id,action,subject_id,changes,outcome,actor_label,ip_address,device_label)
+    VALUES(${groupId},${sessionId},${action},${subjectId},${sql.json(changes)},${outcome},'Phiên nhóm · chưa xác định',${metadata.ipAddress},${metadata.deviceLabel})`;
+}
+
+function auditChanges(action: string, body: Record<string, any>) {
+  if (action === "menu")
+    return {
+      date: body.date,
+      price: body.price,
+      cutoff: body.cutoff,
+      items: Array.isArray(body.items)
+        ? body.items.slice(0, 100).map((item) => ({
+            name: typeof item?.name === "string" ? item.name.slice(0, 200) : "",
+            category: typeof item?.category === "string" ? item.category.slice(0, 80) : "",
+            price: Number.isInteger(item?.price) ? item.price : null,
+            standalone: !!item?.standalone,
+            sold_out: !!item?.sold_out,
+          }))
+        : [],
+    };
+  if (action === "order")
+    return {
+      member_id: typeof body.member === "string" ? body.member : null,
+      portions: Array.isArray(body.portions)
+        ? body.portions.slice(0, 30).map((portion) => ({
+            quantity: portion?.quantity,
+            items: Array.isArray(portion?.items)
+              ? portion.items.slice(0, 20).map((id: unknown) => (typeof id === "string" ? id.slice(0, 100) : ""))
+              : [],
+          }))
+        : [],
+    };
+  if (action === "settings")
+    return { settings: body.value && typeof body.value === "object" ? body.value : {} };
+  if (action === "members")
+    return {
+      added_count: Array.isArray(body.names) ? body.names.length : 0,
+      names: Array.isArray(body.names)
+        ? body.names.slice(0, 100).map((name) => (typeof name === "string" ? name.slice(0, 200) : ""))
+        : [],
+    };
+  if (action === "member")
+    return {
+      name: typeof body.name === "string" ? body.name.slice(0, 200) : "",
+      active: !!body.active,
+      eligible: !!body.eligible,
+    };
+  if (action === "dish-image" || action === "delete-dish-image")
+    return { dish_name: typeof body.name === "string" ? body.name.slice(0, 200) : "", image_changed: true };
+  if (action === "pickup-add" || action === "pickup-remove" || action === "pickup-paid")
+    return { pickup_date: body.pickupDate, member_id: body.memberId, paid: body.paid };
+  if (action === "paid") return { paid: !!body.paid };
+  if (action === "status") return { status: body.status };
+  return {};
+}
+
+async function context(req: NextRequest) {
   const sql = db();
   const [created] =
     await sql`INSERT INTO groups(name,access_hash,admin_hash) VALUES('CƠM TRƯA 365',gen_random_uuid()::text,gen_random_uuid()::text) ON CONFLICT DO NOTHING RETURNING id`;
@@ -17,10 +144,15 @@ async function context() {
     : await sql`SELECT id,name FROM groups ORDER BY created_at LIMIT 1`;
   const jar = await cookies();
   let sid = jar.get("lunch-session")?.value || "";
-  if (!sid || !uuid.safeParse(sid).success) {
+  const [session] = sid && uuid.safeParse(sid).success
+    ? await sql`SELECT id,admin FROM sessions WHERE id=${sid} AND group_id=${g.id} AND expires_at>now()`
+    : [];
+  let admin = !!session?.admin;
+  if (!session) {
     const [s] =
-      await sql`INSERT INTO sessions(group_id,admin) VALUES(${g.id},true) RETURNING id`;
+      await sql`INSERT INTO sessions(group_id,admin) VALUES(${g.id},false) RETURNING id`;
     sid = s.id;
+    admin = false;
     jar.set("lunch-session", sid, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
@@ -28,14 +160,94 @@ async function context() {
       path: "/",
       maxAge: 2592000,
     });
+    await appendActivity(
+      sql,
+      g.id,
+      sid,
+      "session-created",
+      null,
+      { event: "Phiên mới được tạo" },
+      "success",
+      requestMetadata(req),
+    );
   }
   await sql`INSERT INTO settings(group_id) VALUES(${g.id}) ON CONFLICT(group_id) DO NOTHING`;
-  return { sql, g, sid };
+  return { sql, g, sid, admin };
 }
 export async function POST(req: NextRequest) {
+  let failureScope:
+    | {
+        sql: ReturnType<typeof db>;
+        groupId: string;
+        sessionId: string;
+        action: string;
+        metadata: ReturnType<typeof requestMetadata>;
+      }
+    | undefined;
   try {
-    const b = await req.json();
-    const { sql, g, sid } = await context();
+    const b = (await req.json()) as Record<string, any>;
+    const action = typeof b.action === "string" ? b.action : "";
+    const { sql, g, sid } = await context(req);
+    const metadata = requestMetadata(req);
+    if (mutationActions.has(action))
+      failureScope = { sql, groupId: g.id, sessionId: sid, action, metadata };
+
+    if (action === "audit-auth") {
+      const secret = process.env.COMTRUA_AUDIT_PASSWORD;
+      if (!secret || secret.length < 16)
+        return NextResponse.json(
+          { error: "Chưa cấu hình COMTRUA_AUDIT_PASSWORD (tối thiểu 16 ký tự)." },
+          { status: 503 },
+        );
+      const supplied = z.string().max(500).parse(b.password || "");
+      const a = Buffer.from(supplied);
+      const expected = Buffer.from(secret);
+      const valid = a.length === expected.length && timingSafeEqual(a, expected);
+      await appendActivity(
+        sql,
+        g.id,
+        sid,
+        valid ? "audit-login" : "audit-login-rejected",
+        null,
+        { result: valid ? "success" : "rejected" },
+        valid ? "success" : "rejected",
+        metadata,
+      );
+      if (!valid)
+        return NextResponse.json({ error: "Mật khẩu quản trị không đúng." }, { status: 401 });
+      const jar = await cookies();
+      jar.set("lunch-audit-admin", `${sid}.${auditSignature(sid, secret)}`, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "strict",
+        path: "/",
+        maxAge: 8 * 60 * 60,
+      });
+      return NextResponse.json({ ok: true });
+    }
+    if (action === "audit-logout") {
+      await appendActivity(sql, g.id, sid, "audit-logout", null, {}, "success", metadata);
+      (await cookies()).delete("lunch-audit-admin");
+      return NextResponse.json({ ok: true });
+    }
+    if (action === "audit-list") {
+      if (!hasAuditAccess(req, sid))
+        return NextResponse.json(
+          { error: "Cần đăng nhập quản trị để xem nhật ký chi tiết." },
+          { status: 403 },
+        );
+      const offset = z.number().int().min(0).max(100000).parse(b.offset ?? 0);
+      const logs = await sql`SELECT id,action,subject_id,changes,outcome,actor_label,ip_address,device_label,created_at
+        FROM activity_logs WHERE group_id=${g.id} ORDER BY created_at DESC,id DESC LIMIT 100 OFFSET ${offset}`;
+      return NextResponse.json({ logs, hasMore: logs.length === 100 });
+    }
+    if (action === "logout") {
+      await appendActivity(sql, g.id, sid, "session-logout", null, {}, "success", metadata);
+      const jar = await cookies();
+      jar.delete("lunch-session");
+      jar.delete("lunch-audit-admin");
+      return NextResponse.json({ ok: true });
+    }
     const date = z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -44,6 +256,15 @@ export async function POST(req: NextRequest) {
       await tx`SELECT id FROM groups WHERE id=${g.id} FOR UPDATE`;
       const [menu] =
         await tx`SELECT * FROM menus WHERE group_id=${g.id} AND date=${date}`;
+      if (b.action === "schedule") {
+        const weekStart = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).parse(b.weekStart);
+        const days = weekDates(weekStart);
+        const assignments = await tx`SELECT a.id,a.pickup_date,a.member_id,a.paid,a.version,m.name,m.avatar
+          FROM pickup_assignments a JOIN members m ON m.id=a.member_id
+          WHERE a.group_id=${g.id} AND a.pickup_date BETWEEN ${days[0]} AND ${days[6]}
+          ORDER BY a.pickup_date,m.name,a.id`;
+        return { assignments };
+      }
       if (b.action === "state") {
         const [settings] =
           await tx`SELECT value FROM settings WHERE group_id=${g.id}`;
@@ -65,6 +286,7 @@ export async function POST(req: NextRequest) {
           group: { id: g.id, name: "CƠM TRƯA 365" },
           settings: settings.value,
           admin: true,
+          auditAdmin: hasAuditAccess(req, sid),
           members,
           menu,
           items,
@@ -126,6 +348,38 @@ export async function POST(req: NextRequest) {
           .parse(
             b.avatar || "",
           )} WHERE id=${id} AND group_id=${g.id}`;
+      } else if (
+        b.action === "pickup-add" ||
+        b.action === "pickup-remove" ||
+        b.action === "pickup-paid"
+      ) {
+        const pickupDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).parse(b.pickupDate);
+        const memberId = uuid.parse(b.memberId);
+        const assignmentId = b.id ? uuid.parse(b.id) : undefined;
+        const [person] = await tx`SELECT id FROM members WHERE id=${memberId} AND group_id=${g.id} AND active`;
+        if (b.action === "pickup-add") {
+          if (!person) throw Error("Chỉ thành viên đang hoạt động mới được phân công.");
+          const [inserted] = await tx`INSERT INTO pickup_assignments(group_id,pickup_date,member_id,created_by,updated_by)
+            VALUES(${g.id},${pickupDate},${memberId},${sid},${sid})
+            ON CONFLICT(group_id,pickup_date,member_id) DO NOTHING
+            RETURNING id`;
+          if (!inserted) throw Error("Người này đã được phân công trong ngày; lịch đã được tải lại.");
+        } else {
+          if (!assignmentId) throw Error("Thiếu mã phân công.");
+          const version = z.number().int().min(1).parse(b.version);
+          if (b.action === "pickup-remove") {
+            const [deleted] = await tx`DELETE FROM pickup_assignments
+              WHERE id=${assignmentId} AND group_id=${g.id} AND pickup_date=${pickupDate} AND member_id=${memberId} AND version=${version}
+              RETURNING id`;
+            if (!deleted) throw Error("Lịch đã thay đổi trên thiết bị khác; đã tải lại, vui lòng thử lại.");
+          } else {
+            const paid = z.boolean().parse(b.paid);
+            const [updated] = await tx`UPDATE pickup_assignments SET paid=${paid},version=version+1,updated_by=${sid},updated_at=now()
+              WHERE id=${assignmentId} AND group_id=${g.id} AND pickup_date=${pickupDate} AND member_id=${memberId} AND version=${version}
+              RETURNING id`;
+            if (!updated) throw Error("Lịch đã thay đổi trên thiết bị khác; đã tải lại, vui lòng thử lại.");
+          }
+        }
       }
       else if (b.action === "settings") {
         const v = z
@@ -330,41 +584,56 @@ export async function POST(req: NextRequest) {
             await tx`UPDATE orders SET paid=${!!b.paid} WHERE id=${uuid.parse(b.id)} AND menu_id=${menu.id} RETURNING id`;
           if (!o) throw Error("Không tìm thấy đơn");
           await tx`INSERT INTO payments(order_id,paid,confirmed_by) VALUES(${o.id},${!!b.paid},${sid})`;
-        } else if (b.action === "spin") {
-          if (
-            menu.status === "open" &&
-            new Date(menu.cutoff).getTime() > Date.now()
-          )
-            throw Error("Hãy chốt đơn trước khi quay");
-          const excluded = z.array(uuid).parse(b.excluded || []);
-          const pool =
-            await tx`SELECT m.id,m.name,count(p.id)::int AS trips,coalesce(bool_or(o.late),false) AS late FROM members m LEFT JOIN pickup_history p ON p.member_id=m.id LEFT JOIN orders o ON o.member_id=m.id AND o.menu_id=${menu.id} WHERE m.group_id=${g.id} AND m.active AND m.eligible AND m.id IN(SELECT member_id FROM orders WHERE menu_id=${menu.id}) GROUP BY m.id`;
-          const candidates = pool.filter((m) => !excluded.includes(m.id));
-          if (!candidates.length) throw Error("Không có ứng viên hợp lệ");
-          const min = Math.min(...candidates.map((m) => m.trips));
-          const fair = candidates.filter((m) => m.trips === min);
-          const weighted = fair.flatMap((candidate) =>
-            Array.from({ length: candidate.late ? 3 : 1 }, () => candidate),
-          );
-          const winner = weighted[randomInt(weighted.length)];
-          const [spin] =
-            await tx`INSERT INTO spin_history(menu_id,member_id,candidates,reason) VALUES(${menu.id},${winner.id},${tx.json(candidates)},${z
-              .string()
-              .max(500)
-              .parse(b.reason || "")}) RETURNING id`;
-          return { spin: spin.id, winner, candidates };
-        } else if (b.action === "confirm") {
-          const [spin] =
-            await tx`SELECT * FROM spin_history WHERE id=${uuid.parse(b.spin)} AND menu_id=${menu.id}`;
-          if (!spin) throw Error("Kết quả không hợp lệ");
-          await tx`INSERT INTO pickup_history(menu_id,spin_id,member_id,confirmed_by) VALUES(${menu.id},${spin.id},${spin.member_id},${sid}) ON CONFLICT(menu_id) DO NOTHING`;
         } else throw Error("Thao tác không hợp lệ");
       }
-      await tx`INSERT INTO activity_logs(group_id,session_id,action) VALUES(${g.id},${sid},${b.action})`;
+      const subjectId =
+        b.action === "settings"
+          ? "settings"
+          : b.action === "members"
+            ? "members"
+            : b.action === "menu"
+              ? (typeof b.date === "string" ? b.date.slice(0, 20) : null)
+              : b.action === "dish-image" || b.action === "delete-dish-image"
+                ? (typeof b.name === "string" ? b.name.slice(0, 200) : null)
+          : typeof b.id === "string"
+            ? b.id.slice(0, 200)
+            : typeof b.member === "string"
+              ? b.member.slice(0, 200)
+              : typeof b.memberId === "string"
+                ? b.memberId.slice(0, 200)
+                : typeof b.date === "string"
+                  ? b.date.slice(0, 20)
+                  : null;
+      await appendActivity(
+        tx,
+        g.id,
+        sid,
+        b.action,
+        subjectId,
+        auditChanges(b.action, b),
+        "success",
+        metadata,
+      );
       return { ok: true };
     });
     return NextResponse.json(result);
   } catch (e) {
+    if (failureScope) {
+      try {
+        await appendActivity(
+          failureScope.sql,
+          failureScope.groupId,
+          failureScope.sessionId,
+          failureScope.action,
+          null,
+          { result: "Request rejected" },
+          "rejected",
+          failureScope.metadata,
+        );
+      } catch (auditError) {
+        console.error("Không ghi được audit log cho request lỗi", auditError);
+      }
+    }
     console.error(e);
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Không thể xử lý yêu cầu" },

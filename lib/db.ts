@@ -1,6 +1,6 @@
 import postgres from "postgres";
 import { PGlite } from "@electric-sql/pglite";
-import { readFile, mkdir } from "node:fs/promises";
+import { readFile, readdir, mkdir } from "node:fs/promises";
 
 type Query = ((
   strings: TemplateStringsArray,
@@ -24,11 +24,23 @@ function localDb(): Query {
   localReady = mkdir(dataDir, { recursive: true })
     .then(() => {
       local = new PGlite(databasePath);
-      return readFile("db/001_init.sql", "utf8");
+      return readdir("db").then((files) =>
+        files
+          .filter((file) => /^\d{3}_.+\.sql$/.test(file))
+          .sort()
+          .map((file) => `db/${file}`),
+      );
     })
-    .then((sql) =>
-      local!.exec(sql.replace("CREATE EXTENSION IF NOT EXISTS pgcrypto;", "")),
-    );
+    .then(async (files) => {
+      for (const file of files) {
+        const sql = await readFile(file, "utf8");
+        await local!.exec(
+          file.endsWith("001_init.sql")
+            ? sql.replace("CREATE EXTENSION IF NOT EXISTS pgcrypto;", "")
+            : sql,
+        );
+      }
+    });
   const run = (strings: TemplateStringsArray, ...values: unknown[]) => {
     const params: any[] = [];
     let text = "";

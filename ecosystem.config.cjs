@@ -18,6 +18,12 @@ module.exports = {
           "..",
           "Dat-Com-data",
         ),
+        ...(process.env.COMTRUA_AUDIT_PASSWORD
+          ? { COMTRUA_AUDIT_PASSWORD: process.env.COMTRUA_AUDIT_PASSWORD }
+          : {}),
+        ...(process.env.TRUST_PROXY
+          ? { TRUST_PROXY: process.env.TRUST_PROXY }
+          : {}),
       },
     },
   ],

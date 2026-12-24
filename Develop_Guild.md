@@ -23,7 +23,9 @@ app/api/action/route.ts      API transaction dùng chung
 lib/db.ts                    PostgreSQL thật hoặc PGlite fallback
 lib/domain.ts                Parser menu Zalo và nghiệp vụ tổng tiền
 db/001_init.sql              Schema, index, unique constraints, RLS
+db/002_schedule_audit.sql    Lịch mua cơm và audit log append-only
 scripts/migrate.ts           Migration thủ công khi dùng PostgreSQL
+lib/calendar.ts              Ngày/tuần theo múi giờ Asia/Ho_Chi_Minh
 tests/                       Unit test parser và database constraints
 ecosystem.config.cjs         PM2 process dat-com, PORT=3020
 deploy.sh                    Pull/build/reload chỉ app này
@@ -36,7 +38,13 @@ Browser → Next.js `/api/action` → PostgreSQL hoặc PGlite.
 
 Khi có `DATABASE_URL`, `lib/db.ts` dùng PostgreSQL. Khi không có biến này, server dùng PGlite tại `.data/comtrua-365` và tự chạy schema lần đầu. Production đặt `COMTRUA_DATA_DIR` tới một thư mục dữ liệu riêng ngoài repository/build. Không đưa database key vào client.
 
-Request quan trọng chạy transaction và khóa dòng singleton trong `groups`; unique constraints ngăn menu trùng ngày, order trùng người/ngày và pickup trùng ngày. Group UUID chỉ là chi tiết kỹ thuật nội bộ, không hiển thị hay yêu cầu nhập.
+Request thay đổi dữ liệu chạy transaction và khóa dòng singleton trong `groups`; unique constraints ngăn menu/order/phân công trùng. Group UUID chỉ là chi tiết kỹ thuật nội bộ, không hiển thị hay yêu cầu nhập.
+
+`pickup_assignments` là lịch phân công tương lai/thủ công, không ghi đè `pickup_history` cũ. Một dòng tương ứng một người trong một ngày; `version` dùng optimistic concurrency để thiết bị cũ không ghi đè trạng thái trả tiền mới. Thêm trùng người/ngày trả lỗi rõ ràng; các thao tác trả tiền/xóa yêu cầu đúng version. Lịch tuần tính theo Asia/Ho_Chi_Minh.
+
+`activity_logs` ghi mỗi mutation cùng metadata an toàn trong cùng transaction; request lỗi được ghi outcome `rejected` sau khi transaction rollback. Bảng có trigger chặn UPDATE/DELETE. Không ghi ảnh/base64, mật khẩu, cookie, ghi chú đơn hoặc UA thô. `actor_label` ghi rõ phiên nhóm chưa xác định vì hiện app không có đăng nhập cá nhân. Device label chỉ phân loại thiết bị, trình duyệt và OS; web không thể đọc hostname thật. IP chỉ đọc từ `CF-Connecting-IP` khi `TRUST_PROXY=cloudflare`, hoặc `X-Real-IP` khi `TRUST_PROXY=real-ip`; không tin `X-Forwarded-For` do client gửi.
+
+Nhật ký chi tiết/IP chỉ trả qua API khi trình duyệt có cookie HMAC hợp lệ. Để mở tab Nhật ký trên server, cấu hình `COMTRUA_AUDIT_PASSWORD` tối thiểu 16 ký tự trong môi trường runtime/PM2, không commit giá trị đó. Nếu dùng Cloudflare Tunnel đặt `TRUST_PROXY=cloudflare`; nếu không đặt thì IP được lưu là null. Không có thông tin đăng nhập cá nhân, nên audit không thể gán thao tác cho một thành viên cụ thể.
 
 ## 4. Local development
 
@@ -55,6 +63,8 @@ npm run lint
 npm test
 npm run build
 ```
+
+`deploy.sh` áp dụng migration idempotent sau `npm ci`, trước build. Việc thêm schema không chuyển/điền lại dữ liệu legacy. Giữ `pickup_history` và `spin_history` để xem lịch sử cũ, nhưng giao diện và action API `spin` đã bị bỏ.
 
 ## 5. Deployment Ubuntu
 

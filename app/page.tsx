@@ -1,13 +1,19 @@
 "use client";
 import Link from "next/link";
-import { useState, useEffect, useCallback, useRef, memo } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   Utensils,
   ClipboardList,
-  Dices,
+  CalendarDays,
   History,
+  Activity,
   Settings,
   Plus,
+  ChevronLeft,
+  ChevronRight,
+  CircleDollarSign,
+  Trash2,
+  LockKeyhole,
   ArrowRight,
   Sun,
   Moon,
@@ -31,19 +37,11 @@ import {
   Portion,
 } from "@/lib/domain";
 import {
-  wheelColor,
-  wheelEasing,
-  wheelNeedleAmplitude,
-  advanceWheelNeedle,
-  wheelTargetRotation,
-  wheelBoundaryCrossings,
-  eligibleWheelCandidates,
-} from "@/lib/wheel";
-import {
   duplicateOrderedMemberNames,
   matchesMemberSearch,
   uniqueMemberChoices,
 } from "@/lib/members";
+import { shiftIsoDate, startOfVietnamWeek, vietnamDate, weekDates } from "@/lib/calendar";
 type Item = {
   id?: string;
   name: string;
@@ -70,8 +68,29 @@ type Order = {
   late?: boolean;
   editable: boolean;
 };
+type PickupAssignment = {
+  id: string;
+  pickup_date: string;
+  member_id: string;
+  name: string;
+  avatar?: string | null;
+  paid: boolean;
+  version: number;
+};
+type AuditLog = {
+  id: string;
+  action: string;
+  subject_id: string | null;
+  changes: Record<string, unknown>;
+  outcome: "success" | "rejected";
+  actor_label: string;
+  ip_address: string | null;
+  device_label: string;
+  created_at: string;
+};
 type State = {
   admin: boolean;
+  auditAdmin: boolean;
   group: { id: string; name: string };
   settings: {
     price: number;
@@ -99,8 +118,9 @@ const tabs = [
   ["Đặt cơm", Utensils],
   ["Menu hôm nay", ClipboardList],
   ["Đơn hôm nay", ClipboardList],
-  ["Vòng quay", Dices],
+  ["Lịch lấy cơm", CalendarDays],
   ["Lịch sử", History],
+  ["Nhật ký", Activity],
   ["Thêm", Settings],
 ] as const;
 const menuCategoryOrder: Record<string, number> = {
@@ -111,244 +131,6 @@ const menuCategoryOrder: Record<string, number> = {
   "Món phụ": 4,
   "Tráng miệng": 5,
 };
-const wheelSectorPath = (index: number, count: number) => {
-  const step = 360 / count;
-  const start = ((-90 + index * step) * Math.PI) / 180;
-  const end = ((-90 + (index + 1) * step) * Math.PI) / 180;
-  const x1 = 200 + 170 * Math.cos(start);
-  const y1 = 200 + 170 * Math.sin(start);
-  const x2 = 200 + 170 * Math.cos(end);
-  const y2 = 200 + 170 * Math.sin(end);
-  return `M 200 200 L ${x1} ${y1} A 170 170 0 ${step > 180 ? 1 : 0} 1 ${x2} ${y2} Z`;
-};
-const wheelLabelLines = (name: string, limit: number) => {
-  const words = name.trim().split(/\s+/);
-  const first = words.shift() || "";
-  let line1 = first.length > limit ? `${first.slice(0, limit - 1)}…` : first;
-  while (words.length && line1.length + words[0].length + 1 <= limit)
-    line1 += ` ${words.shift()}`;
-  if (!words.length) return [line1];
-  let line2 = words.join(" ");
-  if (line2.length > limit) line2 = `${line2.slice(0, limit - 1)}…`;
-  return [line1, line2];
-};
-type WheelRequest = { id: number; candidates: Member[]; winnerId: string };
-const WheelV3 = memo(function WheelV3({
-  candidates,
-  request,
-  onFinish,
-}: {
-  candidates: Member[];
-  request: WheelRequest | null;
-  onFinish: (winner: string) => void;
-}) {
-  const rotorRef = useRef<HTMLDivElement>(null);
-  const needleRef = useRef<HTMLDivElement>(null);
-  const rotationRef = useRef(0);
-  useEffect(() => {
-    if (!request) return;
-    const count = request.candidates.length;
-    const winnerIndex = request.candidates.findIndex(
-      (candidate) => candidate.id === request.winnerId,
-    );
-    if (!count || winnerIndex < 0) return;
-    const step = 360 / count;
-    const start = rotationRef.current;
-    const target = wheelTargetRotation(start, count, winnerIndex);
-    if (target === null) return;
-    const rotorLayer = rotorRef.current;
-    const needleLayer = needleRef.current;
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduceMotion) {
-      rotationRef.current = target;
-      if (rotorLayer) rotorLayer.style.transform = `rotateZ(${target}deg)`;
-      if (needleLayer) needleLayer.style.transform = "rotateZ(0deg)";
-      onFinish(request.candidates[winnerIndex].name);
-      return;
-    }
-
-    const duration = 5600;
-    const peakSpeed = ((target - start) * 2.65) / duration;
-    if (rotorLayer) rotorLayer.style.willChange = "transform";
-    if (needleLayer) needleLayer.style.willChange = "transform";
-    let startedAt: number | null = null;
-    let previousAt: number | null = null;
-    let previousAngle = start;
-    let crossed = Math.floor(start / step);
-    let needleAt: number | null = null;
-    let needleMotion = { angle: 0, velocity: 0 };
-    let frame = 0;
-    const animate = (timestamp: number) => {
-      if (startedAt === null) startedAt = timestamp;
-      const elapsed = timestamp - startedAt;
-      const progress = Math.min(1, elapsed / duration);
-      const eased = wheelEasing(progress);
-      const angle = start + (target - start) * eased;
-      const frameGap = previousAt === null ? 0 : timestamp - previousAt;
-      const crossings = wheelBoundaryCrossings(
-        previousAngle,
-        angle,
-        previousAt ?? timestamp,
-        timestamp,
-        step,
-        crossed,
-      );
-      if (frameGap > 160) {
-        const latest = crossings.at(-1);
-        needleMotion = { angle: 0, velocity: 0 };
-        needleAt = timestamp;
-        crossed = Math.floor(angle / step);
-        if (latest && timestamp - latest.time <= 60)
-          needleMotion = advanceWheelNeedle(
-            needleMotion,
-            0,
-            wheelNeedleAmplitude(latest.speed, peakSpeed),
-          );
-      } else {
-        for (const crossing of crossings) {
-          needleMotion = advanceWheelNeedle(
-            needleMotion,
-            crossing.time - (needleAt ?? crossing.time),
-            wheelNeedleAmplitude(crossing.speed, peakSpeed),
-          );
-          needleAt = crossing.time;
-          crossed = crossing.segment;
-        }
-      }
-      rotationRef.current = angle;
-      if (rotorLayer) rotorLayer.style.transform = `rotateZ(${angle}deg)`;
-      needleMotion = advanceWheelNeedle(
-        needleMotion,
-        timestamp - (needleAt ?? timestamp),
-      );
-      needleAt = timestamp;
-      if (needleLayer) needleLayer.style.transform = `rotateZ(${needleMotion.angle}deg)`;
-      previousAngle = angle;
-      previousAt = timestamp;
-      if (progress < 1) frame = requestAnimationFrame(animate);
-      else {
-        rotationRef.current = target;
-        if (rotorLayer) {
-          rotorLayer.style.transform = `rotateZ(${target}deg)`;
-          rotorLayer.style.willChange = "auto";
-        }
-        if (needleLayer) needleLayer.style.willChange = "auto";
-        if (needleMotion.angle !== 0 || needleMotion.velocity !== 0)
-          frame = requestAnimationFrame(animate);
-        else {
-          if (needleLayer) needleLayer.style.transform = "rotateZ(0deg)";
-          onFinish(request.candidates[winnerIndex].name);
-        }
-      }
-    };
-    frame = requestAnimationFrame(animate);
-    return () => {
-      cancelAnimationFrame(frame);
-      if (rotorLayer) rotorLayer.style.willChange = "auto";
-      if (needleLayer) needleLayer.style.willChange = "auto";
-    };
-  }, [request, onFinish]);
-
-  const count = candidates.length;
-  const fontSize = count <= 5 ? 15 : count <= 10 ? 13 : count <= 20 ? 11 : 10;
-  const limit = count <= 5 ? 16 : count <= 10 ? 13 : count <= 20 ? 10 : 8;
-  const radius = count <= 5 ? 124 : count <= 10 ? 118 : 112;
-  return (
-    <div
-      className="wheel-v3-art"
-      role="img"
-      aria-label={count ? `Vòng quay gồm ${count} người tham gia` : "Vòng quay chưa có người tham gia"}
-    >
-      <svg className="wheel-v3-shell" viewBox="0 0 400 400" aria-hidden="true">
-        <circle cx="200" cy="200" r="191" fill="#fffaf1" stroke="#e9e9df" />
-        <circle cx="200" cy="200" r="181" fill="#fff" />
-        {Array.from({ length: 48 }, (_, index) => {
-          const angle = ((index * 7.5 - 90) * Math.PI) / 180;
-          return (
-            <circle
-              key={`bead-${index}`}
-              cx={200 + 185 * Math.cos(angle)}
-              cy={200 + 185 * Math.sin(angle)}
-              r={index % 4 === 0 ? 2.2 : 1.5}
-              fill={index % 4 === 0 ? "#e5b985" : "#eedbc4"}
-            />
-          );
-        })}
-        <circle cx="200" cy="200" r="34" fill="#fff8e9" stroke="#e9d9bd" />
-        <path
-          d="M190 186v19m5-19v19m-10-12h10m-5 12v10m20-29v29m0-29c-5 3-6 10-6 15h6"
-          fill="none"
-          stroke="#294238"
-          strokeWidth="2.7"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-      <div className="wheel-v3-rotor-layer" ref={rotorRef}>
-        <svg className="wheel-v3-rotor" viewBox="0 0 400 400" aria-hidden="true">
-          {count === 1 ? (
-            <circle cx="200" cy="200" r="170" fill={wheelColor(0)} stroke="#fff" strokeWidth="2.2" />
-          ) : (
-            candidates.map((candidate, index) => (
-              <path
-                key={candidate.id}
-                d={wheelSectorPath(index, count)}
-                fill={wheelColor(index)}
-                stroke="#fff"
-                strokeWidth="2.2"
-                strokeLinejoin="round"
-              />
-            ))
-          )}
-          {candidates.map((candidate, index) => {
-            const mid = -90 + (index + 0.5) * (360 / count);
-            const radians = (mid * Math.PI) / 180;
-            const x = 200 + radius * Math.cos(radians);
-            const y = 200 + radius * Math.sin(radians);
-            let labelRotation = mid + 90;
-            if (labelRotation > 90 && labelRotation < 270) labelRotation += 180;
-            const lines = wheelLabelLines(candidate.name, limit);
-            return (
-              <text
-                key={`name-${candidate.id}`}
-                x={x}
-                y={y - ((lines.length - 1) * fontSize * 0.56)}
-                textAnchor="middle"
-                dominantBaseline="middle"
-                transform={`rotate(${labelRotation} ${x} ${y})`}
-                fontSize={fontSize}
-                fontWeight="700"
-                fill="#294238"
-                letterSpacing=".05"
-              >
-                <title>{candidate.name}</title>
-                {lines.map((line, lineIndex) => (
-                  <tspan key={`${candidate.id}-${lineIndex}`} x={x} dy={lineIndex ? fontSize * 1.12 : 0}>
-                    {line}
-                  </tspan>
-                ))}
-              </text>
-            );
-          })}
-        </svg>
-      </div>
-      <div className="wheel-v3-needle-layer" ref={needleRef}>
-        <svg viewBox="0 0 400 400" aria-hidden="true">
-          <g transform="translate(177.04 -6) scale(.82)">
-            <path
-              d="M28 52 8.3 17.2A10 10 0 0 1 17 2h22a10 10 0 0 1 8.7 15.2Z"
-              fill="#304638"
-              stroke="#fff8e9"
-              strokeWidth="3"
-              strokeLinejoin="round"
-            />
-            <circle cx="28" cy="13" r="4" fill="#f9b16c" />
-          </g>
-        </svg>
-      </div>
-    </div>
-  );
-});
 const sortMenuItems = <T extends { category: string; standalone: boolean }>(
   items: T[],
 ) =>
@@ -379,18 +161,16 @@ export default function Home() {
     [draft, setDraft] = useState<Item[]>([]),
     [price, setPrice] = useState(40000),
     [cutoff, setCutoff] = useState("10:30"),
-    [names, setNames] = useState(""),
-    [excluded, setExcluded] = useState<string[]>([]),
-    [reason, setReason] = useState("");
-  const [spin, setSpin] = useState<{
-      spin: string;
-      winner: Member;
-      candidates: Member[];
-    } | null>(null),
-    [spinning, setSpinning] = useState(false),
-    [now, setNow] = useState(() => Date.now());
-  const [wheelRequest, setWheelRequest] = useState<WheelRequest | null>(null);
-  const wheelRequestId = useRef(0);
+    [names, setNames] = useState("");
+  const [now, setNow] = useState(() => Date.now());
+  const [scheduleWeekStart, setScheduleWeekStart] = useState(() => startOfVietnamWeek(today()));
+  const [assignments, setAssignments] = useState<PickupAssignment[]>([]);
+  const [auditStatus, setAuditStatus] = useState<"unknown" | "locked" | "unconfigured" | "unlocked">("unknown");
+  const [auditPassword, setAuditPassword] = useState("");
+  const [auditError, setAuditError] = useState("");
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [auditHasMore, setAuditHasMore] = useState(false);
+  const [auditLoading, setAuditLoading] = useState(false);
   const dateRef = useRef(date);
   const previousItemsRef = useRef<Item[]>([]);
   useEffect(() => {
@@ -456,6 +236,55 @@ export default function Home() {
       setError((e as Error).message);
     }
   }, [api, date]);
+  const refreshSchedule = useCallback(async () => {
+    try {
+      const result = await api("schedule", { weekStart: scheduleWeekStart });
+      setAssignments(result.assignments || []);
+    } catch (e) {
+      setNotice((e as Error).message);
+    }
+  }, [api, scheduleWeekStart]);
+  const loadAudit = useCallback(
+    async (offset = 0, append = false) => {
+      setAuditLoading(true);
+      try {
+        const result = await api("audit-list", { offset });
+        setAuditLogs((current) =>
+          append ? [...current, ...(result.logs || [])] : result.logs || [],
+        );
+        setAuditHasMore(!!result.hasMore);
+        setAuditStatus("unlocked");
+        setAuditError("");
+      } catch (e) {
+        const errorMessage = (e as Error).message;
+        setAuditStatus(
+          errorMessage.includes("COMTRUA_AUDIT_PASSWORD")
+            ? "unconfigured"
+            : "locked",
+        );
+        setAuditError(errorMessage);
+        setAuditLogs([]);
+        setAuditHasMore(false);
+      } finally {
+        setAuditLoading(false);
+      }
+    },
+    [api],
+  );
+  useEffect(() => {
+    if (tab !== "Lịch lấy cơm") return;
+    const initial = window.setTimeout(() => void refreshSchedule(), 0);
+    const timer = window.setInterval(() => void refreshSchedule(), 4000);
+    return () => {
+      window.clearTimeout(initial);
+      window.clearInterval(timer);
+    };
+  }, [tab, refreshSchedule]);
+  useEffect(() => {
+    if (tab !== "Nhật ký" || auditStatus !== "unknown") return;
+    const initial = window.setTimeout(() => void loadAudit(), 0);
+    return () => window.clearTimeout(initial);
+  }, [tab, auditStatus, loadAudit]);
   useEffect(() => {
     const saved = localStorage.getItem("member");
     if (saved) queueMicrotask(() => setMember(saved));
@@ -488,6 +317,49 @@ export default function Home() {
     } finally {
       setBusy(false);
     }
+  }
+  async function updateSchedule(
+    action: "pickup-add" | "pickup-remove" | "pickup-paid",
+    body: Record<string, unknown>,
+    success: string,
+  ) {
+    setBusy(true);
+    setNotice("");
+    try {
+      await api(action, body);
+      setNotice(success);
+    } catch (e) {
+      setNotice((e as Error).message);
+    } finally {
+      await refreshSchedule();
+      setBusy(false);
+    }
+  }
+  async function unlockAudit() {
+    setAuditLoading(true);
+    setAuditError("");
+    try {
+      await api("audit-auth", { password: auditPassword });
+      setAuditPassword("");
+      setAuditStatus("unlocked");
+      await loadAudit();
+    } catch (e) {
+      const errorMessage = (e as Error).message;
+      setAuditStatus(
+        errorMessage.includes("COMTRUA_AUDIT_PASSWORD")
+          ? "unconfigured"
+          : "locked",
+      );
+      setAuditError(errorMessage);
+    } finally {
+      setAuditLoading(false);
+    }
+  }
+  async function lockAudit() {
+    await api("audit-logout").catch(() => undefined);
+    setAuditStatus("locked");
+    setAuditLogs([]);
+    setAuditHasMore(false);
   }
   async function copy(text: string) {
     try {
@@ -684,13 +556,6 @@ export default function Home() {
         >,
       ),
   );
-  const candidates = spin
-    ? spin.candidates
-    : eligibleWheelCandidates(
-        data?.members || [],
-        new Set(data?.orders.map((order) => order.member_id) || []),
-        excluded,
-      );
   function editMenu() {
     setDraft(sortMenuItems(data?.items || []));
     setPrice(data?.menu?.price || data?.settings.price || 40000);
@@ -708,35 +573,6 @@ export default function Home() {
     setCart([]);
     setSelected([]);
   }
-  async function spinWheel() {
-    if (busy || spinning) return;
-    setBusy(true);
-    try {
-      const v = await api("spin", { excluded, reason });
-      if (!Array.isArray(v.candidates) || !v.candidates.length)
-        throw Error("Vòng quay chưa có người tham gia.");
-      const winnerIndex = v.candidates.findIndex(
-        (candidate: Member) => candidate.id === v.winner.id,
-      );
-      if (winnerIndex < 0)
-        throw Error("Kết quả vòng quay không hợp lệ. Vui lòng thử lại.");
-      setSpin(v);
-      setSpinning(true);
-      setWheelRequest({
-        id: ++wheelRequestId.current,
-        candidates: v.candidates,
-        winnerId: v.winner.id,
-      });
-    } catch (e) {
-      setNotice((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-  const handleWheelFinish = useCallback((winner: string) => {
-    setSpinning(false);
-    setNotice(`🎉 ${winner} là đại sứ cơm trưa hôm nay!`);
-  }, []);
   function exportCSV() {
     const rows = [
       ["Ngày", "Thành viên", "Suất", "Tiền", "Thanh toán"],
@@ -880,8 +716,8 @@ export default function Home() {
                   <h1>
                     {tab === "Đặt cơm"
                       ? `Chào ${data.members.find((m) => m.id === member)?.name || "bạn"}, hôm nay ăn gì?`
-                      : tab === "Vòng quay"
-                        ? "Hôm nay ai đi lấy cơm?"
+                      : tab === "Lịch lấy cơm"
+                        ? "Lịch người đi mua cơm"
                         : tab}
                   </h1>
                   <p>
@@ -906,7 +742,6 @@ export default function Home() {
                     );
                     setCart([]);
                     setSelected([]);
-                    setSpin(null);
                   }}
                 />
               </div>
@@ -1497,7 +1332,7 @@ export default function Home() {
                   </div>
                   {draft.map((it, i) => (
                     <div className="draft-row" key={i}>
-                      <span>{i + 1}</span>
+                      <span className="draft-index">{i + 1}</span>
                       <div className="draft-thumb">
                         {it.image_url ? (
                           // eslint-disable-next-line @next/next/no-img-element
@@ -1507,6 +1342,7 @@ export default function Home() {
                         )}
                       </div>
                       <input
+                        className="draft-name"
                         aria-label="Tên món"
                         value={it.name}
                         onChange={(e) =>
@@ -1518,6 +1354,7 @@ export default function Home() {
                         }
                       />
                       <select
+                        className="draft-category"
                         value={it.category}
                         onChange={(e) =>
                           setDraft(
@@ -1609,7 +1446,7 @@ export default function Home() {
                           }
                         />
                       </label>
-                      <label>
+                      <label className="draft-standalone">
                         <input
                           type="checkbox"
                           checked={it.standalone}
@@ -1625,7 +1462,7 @@ export default function Home() {
                         />
                         Mua lẻ
                       </label>
-                      <label>
+                      <label className="draft-sold-out">
                         <input
                           type="checkbox"
                           checked={it.sold_out}
@@ -1642,6 +1479,7 @@ export default function Home() {
                         Hết
                       </label>
                       <button
+                        className="draft-move"
                         disabled={i === 0}
                         onClick={() => {
                           const next = [...draft];
@@ -1652,6 +1490,7 @@ export default function Home() {
                         ↑
                       </button>
                       <button
+                        className="draft-remove"
                         onClick={() =>
                           setDraft(draft.filter((_, j) => i !== j))
                         }
@@ -1815,107 +1654,106 @@ export default function Home() {
                   </div>
                 </section>
               )}
-              {tab === "Vòng quay" && (
-                <section className="card wheel-panel">
-                  <div className="wheel-v3-layout">
-                    <div className="wheel-v3-stage">
-                      <WheelV3
-                        candidates={candidates}
-                        request={wheelRequest}
-                        onFinish={handleWheelFinish}
-                      />
+              {tab === "Lịch lấy cơm" && (
+                <section className="card pickup-schedule">
+                  <div className="schedule-heading">
+                    <div>
+                      <span className="eyebrow">PHÂN CÔNG THỦ CÔNG</span>
+                      <h2>Lịch lấy cơm trong tuần</h2>
                     </div>
-                    <div className="wheel-v3-controls">
-                      <span className="eyebrow">ĐẠI SỨ CƠM TRƯA</span>
-                      <h2>Chọn người may mắn</h2>
-                      <p>Vòng quay ưu tiên người ít lần đi lấy cơm đã xác nhận.</p>
-                      <div className="wheel-v3-participants" aria-live="polite">
-                        {candidates.length ? (
-                          candidates.map((candidate, index) => (
-                            <span className="wheel-v3-chip" key={candidate.id} title={candidate.name}>
-                              <i style={{ background: wheelColor(index) }} />
-                              {candidate.name}
-                            </span>
-                          ))
-                        ) : (
-                          <p className="wheel-v3-empty">Chưa có người đăng ký đủ điều kiện hôm nay.</p>
-                        )}
-                      </div>
-                      <button
-                        className="primary wheel-v3-spin"
-                        disabled={busy || spinning || !candidates.length}
-                        onClick={() => void spinWheel()}
-                      >
-                        <Dices size={19} />
-                        {spinning ? "ĐANG QUAY…" : "QUAY NGAY"}
+                    <div className="schedule-week-nav">
+                      <button aria-label="Tuần trước" onClick={() => setScheduleWeekStart((week) => shiftIsoDate(week, -7))}>
+                        <ChevronLeft size={17} />
                       </button>
-                      {spin && !spinning && (
-                        <div className="wheel-v3-result" aria-live="polite">
-                          <div className="wheel-v3-confetti" aria-hidden="true">
-                            {Array.from({ length: 10 }, (_, index) => (
-                              <i
-                                key={index}
-                                style={{
-                                  left: `${8 + ((index * 37) % 84)}%`,
-                                  top: `${12 + ((index * 19) % 64)}%`,
-                                  background: wheelColor(index),
-                                  animationDelay: `${(index % 5) * 45}ms`,
-                                }}
-                              />
-                            ))}
-                          </div>
-                          <span className="eyebrow">NGƯỜI ĐƯỢC CHỌN</span>
-                          <h3>🎉 {spin.winner.name}</h3>
-                          <div>
-                            <button
-                              className="primary"
-                              disabled={busy}
-                              onClick={() => void run("confirm", { spin: spin.spin })}
-                            >
-                              Xác nhận đi lấy cơm
-                            </button>
-                            <button
-                              onClick={() =>
-                                void copy(`Hôm nay ${spin.winner.name} đi lấy cơm cho cả nhóm!`)
-                              }
-                            >
-                              Copy kết quả
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                      <label className="wheel-v3-reason">
-                        Lý do quay lại
-                        <input value={reason} onChange={(e) => setReason(e.target.value)} />
-                      </label>
-                      <details className="wheel-v3-exclusions">
-                        <summary>Loại trừ người bận / nghỉ phép</summary>
-                        <div>
-                          {data.members
-                            .filter(
-                              (m) =>
-                                m.active &&
-                                data.orders.some((order) => order.member_id === m.id),
-                            )
-                            .map((m) => (
-                              <label key={m.id}>
-                                <input
-                                  type="checkbox"
-                                  checked={excluded.includes(m.id)}
-                                  onChange={(e) =>
-                                    setExcluded(
-                                      e.target.checked
-                                        ? [...excluded, m.id]
-                                        : excluded.filter((id) => id !== m.id),
-                                    )
-                                  }
-                                />
-                                {m.name}
-                              </label>
-                            ))}
-                        </div>
-                      </details>
+                      <button onClick={() => setScheduleWeekStart(startOfVietnamWeek(today()))}>Tuần này</button>
+                      <button aria-label="Tuần sau" onClick={() => setScheduleWeekStart((week) => shiftIsoDate(week, 7))}>
+                        <ChevronRight size={17} />
+                      </button>
                     </div>
+                  </div>
+                  <p className="schedule-help">
+                    Mọi người đều có thể phân công người đi mua và đánh dấu đã trả tiền. Lịch dùng ngày Việt Nam (UTC+7).
+                  </p>
+                  <div className="schedule-grid">
+                    {weekDates(scheduleWeekStart).map((day, index) => {
+                      const dayAssignments = assignments.filter((assignment) => assignment.pickup_date.slice(0, 10) === day);
+                      const assignedIds = new Set(dayAssignments.map((assignment) => assignment.member_id));
+                      const weekdayNames = ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật"];
+                      const displayDate = new Intl.DateTimeFormat("vi-VN", {
+                        day: "numeric",
+                        month: "numeric",
+                        timeZone: "Asia/Ho_Chi_Minh",
+                      }).format(new Date(`${day}T12:00:00+07:00`));
+                      return (
+                        <article className={`schedule-day${day === vietnamDate() ? " is-today" : ""}`} key={day}>
+                          <header>
+                            <strong>{weekdayNames[index]}</strong>
+                            <span>{displayDate}</span>
+                            {day === vietnamDate() && <em>Hôm nay</em>}
+                          </header>
+                          <div className="schedule-assignments">
+                            {dayAssignments.length ? dayAssignments.map((assignment) => (
+                              <div className="schedule-assignment" key={assignment.id}>
+                                <span className="avatar">{assignment.avatar || assignment.name[0]}</span>
+                                <b title={assignment.name}>{assignment.name}</b>
+                                <button
+                                  className={`schedule-paid${assignment.paid ? " is-paid" : ""}`}
+                                  aria-label={`${assignment.paid ? "Bỏ đánh dấu đã trả tiền" : "Đánh dấu đã trả tiền"}: ${assignment.name}`}
+                                  aria-pressed={assignment.paid}
+                                  disabled={busy}
+                                  onClick={() => void updateSchedule("pickup-paid", {
+                                    id: assignment.id,
+                                    version: assignment.version,
+                                    pickupDate: day,
+                                    memberId: assignment.member_id,
+                                    paid: !assignment.paid,
+                                  }, assignment.paid ? "Đã bỏ đánh dấu thanh toán" : "Đã đánh dấu đã trả tiền")}
+                                >
+                                  <CircleDollarSign size={17} />
+                                  <span>{assignment.paid ? "Đã trả" : "Chưa trả"}</span>
+                                </button>
+                                <button
+                                  className="schedule-remove"
+                                  aria-label={`Bỏ phân công ${assignment.name}`}
+                                  disabled={busy}
+                                  onClick={() => void updateSchedule("pickup-remove", {
+                                    id: assignment.id,
+                                    version: assignment.version,
+                                    pickupDate: day,
+                                    memberId: assignment.member_id,
+                                  }, `Đã bỏ phân công ${assignment.name}`)}
+                                >
+                                  <Trash2 size={15} />
+                                </button>
+                              </div>
+                            )) : (
+                              <p className="schedule-empty">Chưa phân công người mua cơm.</p>
+                            )}
+                          </div>
+                          <label className="schedule-add">
+                            <span>Thêm người đi mua</span>
+                            <select
+                              aria-label={`Thêm người đi mua ${weekdayNames[index]}`}
+                              value=""
+                              disabled={busy || !data.members.some((person) => person.active && !assignedIds.has(person.id))}
+                              onChange={(event) => {
+                                const memberId = event.currentTarget.value;
+                                if (!memberId) return;
+                                void updateSchedule("pickup-add", {
+                                  pickupDate: day,
+                                  memberId,
+                                }, "Đã thêm người vào lịch lấy cơm");
+                              }}
+                            >
+                              <option value="">Chọn thành viên…</option>
+                              {data.members
+                                .filter((person) => person.active && !assignedIds.has(person.id))
+                                .map((person) => <option value={person.id} key={person.id}>{person.name}</option>)}
+                            </select>
+                          </label>
+                        </article>
+                      );
+                    })}
                   </div>
                 </section>
               )}
@@ -1947,6 +1785,88 @@ export default function Home() {
                       <b>{m.trips}</b>
                     </div>
                   ))}
+                </section>
+              )}
+              {tab === "Nhật ký" && (
+                <section className="card editor audit-panel">
+                  <div className="section-heading">
+                    <h2><Activity size={21} /> Nhật ký hoạt động</h2>
+                    {auditStatus === "unlocked" && (
+                      <button onClick={() => void lockAudit()}>Khóa nhật ký</button>
+                    )}
+                  </div>
+                  {auditStatus !== "unlocked" ? (
+                    <div className="audit-locked">
+                      <LockKeyhole size={26} />
+                      <h3>Nhật ký chi tiết dành cho quản trị viên</h3>
+                      <p>
+                        Thiết bị hiển thị theo loại máy/trình duyệt và hệ điều hành; hostname thật không được trình duyệt cung cấp. IP chỉ lưu khi request đi qua Cloudflare hoặc proxy tin cậy.
+                      </p>
+                      {auditStatus === "unconfigured" ? (
+                        <div className="inline-warning" role="status">
+                          Chưa cấu hình mật khẩu audit trên server qua biến môi trường <code>COMTRUA_AUDIT_PASSWORD</code> (tối thiểu 16 ký tự).
+                        </div>
+                      ) : (
+                        <form
+                          className="audit-login-form"
+                          onSubmit={(event) => {
+                            event.preventDefault();
+                            void unlockAudit();
+                          }}
+                        >
+                          <label htmlFor="audit-password">Mật khẩu quản trị</label>
+                          <input
+                            id="audit-password"
+                            type="password"
+                            autoComplete="current-password"
+                            value={auditPassword}
+                            onChange={(event) => setAuditPassword(event.target.value)}
+                            placeholder="Nhập mật khẩu quản trị"
+                          />
+                          <button className="primary" disabled={auditLoading || !auditPassword}>
+                            {auditLoading ? "Đang kiểm tra…" : "Mở nhật ký"}
+                          </button>
+                        </form>
+                      )}
+                      {auditError && auditStatus !== "unconfigured" && (
+                        <p className="audit-error" role="alert">{auditError}</p>
+                      )}
+                    </div>
+                  ) : (
+                    <>
+                      <p className="audit-note">
+                        Người thao tác được ghi là phiên nhóm chưa xác định vì ứng dụng không có đăng nhập cá nhân. Không lưu mật khẩu, cookie, ghi chú đơn, ảnh hoặc User-Agent thô.
+                      </p>
+                      <div className="audit-list">
+                        {auditLogs.map((entry) => (
+                          <article className="audit-entry" key={entry.id}>
+                            <header>
+                              <strong>{entry.action}</strong>
+                              <span className={`pill${entry.outcome === "rejected" ? " danger" : ""}`}>
+                                {entry.outcome === "success" ? "Thành công" : "Bị từ chối"}
+                              </span>
+                              <time>{new Intl.DateTimeFormat("vi-VN", {
+                                dateStyle: "short",
+                                timeStyle: "medium",
+                                timeZone: "Asia/Ho_Chi_Minh",
+                              }).format(new Date(entry.created_at))}</time>
+                            </header>
+                            <p>{entry.actor_label} · {entry.device_label}</p>
+                            <p>IP: {entry.ip_address || "Không có IP từ proxy tin cậy"}{entry.subject_id ? ` · Đối tượng: ${entry.subject_id}` : ""}</p>
+                            <pre>{JSON.stringify(entry.changes, null, 2)}</pre>
+                          </article>
+                        ))}
+                        {!auditLogs.length && !auditLoading && (
+                          <p className="empty">Chưa có thao tác nào được ghi lại.</p>
+                        )}
+                      </div>
+                      {auditHasMore && (
+                        <button disabled={auditLoading} onClick={() => void loadAudit(auditLogs.length, true)}>
+                          {auditLoading ? "Đang tải…" : "Tải thêm nhật ký"}
+                        </button>
+                      )}
+                    </>
+                  )}
                 </section>
               )}
               {tab === "Thêm" && (
