@@ -1085,15 +1085,16 @@ header {
 }
 .schedule-grid {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 9px;
-  margin-top: 18px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px;
+  margin-top: 20px;
 }
 .schedule-day {
   min-width: 0;
-  padding: 12px;
+  padding: 16px;
   border: 1px solid #e8e9e1;
-  border-radius: 13px;
+  border-radius: 16px;
   background: #fffefa;
 }
 .schedule-day.is-today {
@@ -1105,18 +1106,18 @@ header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 5px;
+  gap: 8px;
   width: auto;
   height: auto;
-  padding: 0 0 10px;
+  padding: 0 0 12px;
   border: 0;
   border-bottom: 1px solid #ecece4;
   background: transparent;
-  font-size: 10px;
+  font-size: 12px;
 }
 .schedule-day > header > span {
   color: #858d80;
-  font-size: 9px;
+  font-size: 11px;
 }
 .schedule-day > header > em {
   width: 100%;
@@ -1126,72 +1127,113 @@ header {
 }
 .schedule-assignments {
   display: grid;
-  gap: 6px;
-  padding: 9px 0;
+  gap: 8px;
+  padding: 12px 0 4px;
 }
 .schedule-assignment {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) 38px 28px;
+  grid-template-columns: 34px minmax(0, 1fr) 58px 32px;
   align-items: center;
-  gap: 5px;
+  gap: 8px;
   min-width: 0;
-  padding: 5px 0;
+  padding: 8px 0;
 }
 .schedule-assignment .avatar {
-  width: 28px;
-  height: 28px;
-  font-size: 10px;
+  width: 34px;
+  height: 34px;
+  font-size: 11px;
 }
 .schedule-assignment > b {
   min-width: 0;
-  overflow: hidden;
-  font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 .schedule-assignment button {
   min-width: 0;
-  min-height: 32px;
-  padding: 5px;
-  font-size: 9px;
+  min-height: 34px;
+  padding: 6px;
+  font-size: 10px;
 }
 .schedule-assignment .schedule-paid {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 3px;
-  width: 38px;
-  height: 30px;
-  border: 1px solid #dedfd3;
-  border-radius: 8px;
-  background: #fff;
+  justify-content: space-between;
+  gap: 5px;
+  width: 58px;
+  height: 34px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: #838b7e;
   cursor: pointer;
 }
 .schedule-paid input {
-  width: 14px;
-  height: 14px;
-  margin: 0;
-  accent-color: #f47a28;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
   cursor: pointer;
 }
-.schedule-assignment .schedule-paid.is-paid {
-  border-color: #b8d4bd;
-  background: #eef7ed;
-  color: #39724b;
+.schedule-switch {
+  display: inline-flex;
+  align-items: center;
+  width: 36px;
+  height: 21px;
+  padding: 2px;
+  border: 1px solid #cdd2c8;
+  border-radius: 999px;
+  background: #dfe3dc;
+  transition: background-color .18s ease, border-color .18s ease;
+}
+.schedule-switch > span {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px #24312635;
+  transition: transform .18s ease;
+}
+.schedule-paid.is-paid .schedule-switch {
+  border-color: #41905a;
+  background: #4c9b62;
+}
+.schedule-paid.is-paid .schedule-switch > span {
+  transform: translateX(15px);
+}
+.schedule-paid > svg {
+  flex: 0 0 auto;
+  color: #a0a79c;
+  transition: color .18s ease, transform .18s ease;
+}
+.schedule-paid.is-paid > svg {
+  color: #33884d;
+  transform: scale(1.08);
 }
 .schedule-paid:has(input:focus-visible) {
   outline: 3px solid #f5b578;
   outline-offset: 2px;
+  border-radius: 8px;
 }
 .schedule-remove {
   color: #8b9188;
+  opacity: .75;
+  transition: color .15s ease, opacity .15s ease, background-color .15s ease;
+}
+.schedule-remove:hover {
+  color: #b34736;
+  opacity: 1;
 }
 .schedule-empty {
-  min-height: 37px;
+  min-height: 44px;
   margin: 0;
-  padding: 6px 0;
-  font-size: 9px;
+  padding: 8px 0;
+  font-size: 11px;
   line-height: 1.5;
 }
 .schedule-add {
@@ -1286,13 +1328,18 @@ header {
   border-color: #3c463b;
 }
 .dark .schedule-assignment .schedule-paid.is-paid {
-  border-color: #52785a;
-  background: #2e4835;
   color: #c5e0c4;
 }
-.dark .schedule-assignment .schedule-paid {
-  border-color: #4a594d;
-  background: #27322b;
+.dark .schedule-switch {
+  border-color: #536052;
+  background: #39423a;
+}
+.dark .schedule-paid.is-paid .schedule-switch {
+  border-color: #79bf87;
+  background: #408d57;
+}
+.dark .schedule-paid.is-paid > svg {
+  color: #8fd69e;
 }
 .dark .audit-entry pre {
   background: #19211d;
@@ -1832,15 +1879,15 @@ footer {
     padding: 14px;
   }
   .schedule-assignment {
-    grid-template-columns: 32px minmax(0, 1fr) 40px 34px;
-    gap: 8px;
+    grid-template-columns: 34px minmax(0, 1fr) 58px 34px;
+    gap: 10px;
   }
   .schedule-assignment .avatar {
     width: 32px;
     height: 32px;
   }
   .schedule-assignment > b {
-    font-size: 12px;
+    font-size: 13px;
   }
   .schedule-assignment button {
     min-height: 36px;

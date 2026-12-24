@@ -1713,7 +1713,7 @@ export default function Home() {
                     </div>
                   </div>
                   <p className="schedule-help">
-                    Mọi người đều có thể phân công người đi mua và tích người ứng tiền cho cả nhóm. Lịch dùng ngày Việt Nam (UTC+7).
+                    Công tắc xanh ghi nhận người dùng tiền cá nhân ứng trước cho cả nhóm. Mọi người đều có thể chỉnh lịch.
                   </p>
                   <div className="schedule-grid">
                     {weekDates(scheduleWeekStart).map((day, index) => {
@@ -1754,6 +1754,9 @@ export default function Home() {
                                       paid: event.target.checked,
                                     }, event.target.checked ? `${assignment.name} được ghi nhận là người ứng tiền` : `Đã bỏ đánh dấu người ứng tiền cho ${assignment.name}`)}
                                   />
+                                  <span className="schedule-switch" aria-hidden="true">
+                                    <span />
+                                  </span>
                                   <CircleDollarSign size={17} aria-hidden="true" />
                                 </label>
                                 <button
