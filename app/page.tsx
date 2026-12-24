@@ -173,6 +173,7 @@ export default function Home() {
   const [auditLoading, setAuditLoading] = useState(false);
   const dateRef = useRef(date);
   const previousItemsRef = useRef<Item[]>([]);
+  const catalogDirtyRef = useRef(false);
   useEffect(() => {
     dateRef.current = date;
   }, [date]);
@@ -227,8 +228,16 @@ export default function Home() {
       const v = await api("state");
       if (dateRef.current !== requestedDate) return;
       setData((previous) =>
-        previous && document.activeElement?.closest("[data-settings]")
-          ? { ...v, settings: previous.settings }
+        previous
+          ? {
+              ...v,
+              ...(catalogDirtyRef.current
+                ? { dishCatalog: previous.dishCatalog }
+                : {}),
+              ...(document.activeElement?.closest("[data-settings]")
+                ? { settings: previous.settings }
+                : {}),
+            }
           : v,
       );
       setError("");
@@ -354,6 +363,37 @@ export default function Home() {
     } finally {
       setAuditLoading(false);
     }
+  }
+  async function saveDishCatalog() {
+    if (!data) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      await api("dish-catalog", { dishes: data.dishCatalog });
+      catalogDirtyRef.current = false;
+      await refresh();
+      setNotice("Đã lưu cài đặt món");
+    } catch (e) {
+      setNotice((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function updateDishCatalog(
+    id: string,
+    changes: Partial<State["dishCatalog"][number]>,
+  ) {
+    catalogDirtyRef.current = true;
+    setData((current) =>
+      current
+        ? {
+            ...current,
+            dishCatalog: current.dishCatalog.map((dish) =>
+              dish.id === id ? { ...dish, ...changes } : dish,
+            ),
+          }
+        : current,
+    );
   }
   async function lockAudit() {
     await api("audit-logout").catch(() => undefined);
@@ -1355,6 +1395,7 @@ export default function Home() {
                       />
                       <select
                         className="draft-category"
+                        aria-label={`Loại món: ${it.name || `món ${i + 1}`}`}
                         value={it.category}
                         onChange={(e) =>
                           setDraft(
@@ -1672,7 +1713,7 @@ export default function Home() {
                     </div>
                   </div>
                   <p className="schedule-help">
-                    Mọi người đều có thể phân công người đi mua và đánh dấu đã trả tiền. Lịch dùng ngày Việt Nam (UTC+7).
+                    Mọi người đều có thể phân công người đi mua và tích người ứng tiền cho cả nhóm. Lịch dùng ngày Việt Nam (UTC+7).
                   </p>
                   <div className="schedule-grid">
                     {weekDates(scheduleWeekStart).map((day, index) => {
@@ -1696,22 +1737,25 @@ export default function Home() {
                               <div className="schedule-assignment" key={assignment.id}>
                                 <span className="avatar">{assignment.avatar || assignment.name[0]}</span>
                                 <b title={assignment.name}>{assignment.name}</b>
-                                <button
+                                <label
                                   className={`schedule-paid${assignment.paid ? " is-paid" : ""}`}
-                                  aria-label={`${assignment.paid ? "Bỏ đánh dấu đã trả tiền" : "Đánh dấu đã trả tiền"}: ${assignment.name}`}
-                                  aria-pressed={assignment.paid}
-                                  disabled={busy}
-                                  onClick={() => void updateSchedule("pickup-paid", {
-                                    id: assignment.id,
-                                    version: assignment.version,
-                                    pickupDate: day,
-                                    memberId: assignment.member_id,
-                                    paid: !assignment.paid,
-                                  }, assignment.paid ? "Đã bỏ đánh dấu thanh toán" : "Đã đánh dấu đã trả tiền")}
+                                  title="Tích nếu người này ứng tiền mua cơm cho cả nhóm"
                                 >
-                                  <CircleDollarSign size={17} />
-                                  <span>{assignment.paid ? "Đã trả" : "Chưa trả"}</span>
-                                </button>
+                                  <input
+                                    type="checkbox"
+                                    aria-label={`Người ứng tiền mua cơm: ${assignment.name}`}
+                                    checked={assignment.paid}
+                                    disabled={busy}
+                                    onChange={(event) => void updateSchedule("pickup-paid", {
+                                      id: assignment.id,
+                                      version: assignment.version,
+                                      pickupDate: day,
+                                      memberId: assignment.member_id,
+                                      paid: event.target.checked,
+                                    }, event.target.checked ? `${assignment.name} được ghi nhận là người ứng tiền` : `Đã bỏ đánh dấu người ứng tiền cho ${assignment.name}`)}
+                                  />
+                                  <CircleDollarSign size={17} aria-hidden="true" />
+                                </label>
                                 <button
                                   className="schedule-remove"
                                   aria-label={`Bỏ phân công ${assignment.name}`}
@@ -2001,21 +2045,14 @@ export default function Home() {
                     )}
                     {data.dishCatalog.length ? (
                       <div className="catalog-list">
-                        {data.dishCatalog.map((dish, index) => (
+                        {data.dishCatalog.map((dish) => (
                           <div className="catalog-row" key={dish.id}>
                             <strong>{dish.name}</strong>
                             <select
+                              aria-label={`Loại món: ${dish.name}`}
                               value={dish.category}
                               onChange={(e) =>
-                                setData({
-                                  ...data,
-                                  dishCatalog: data.dishCatalog.map(
-                                    (item, i) =>
-                                      i === index
-                                        ? { ...item, category: e.target.value }
-                                        : item,
-                                  ),
-                                })
+                                updateDishCatalog(dish.id, { category: e.target.value })
                               }
                             >
                               {categories.map((category) => (
@@ -2027,18 +2064,7 @@ export default function Home() {
                               placeholder="URL ảnh"
                               value={dish.image_url || ""}
                               onChange={(e) =>
-                                setData({
-                                  ...data,
-                                  dishCatalog: data.dishCatalog.map(
-                                    (item, i) =>
-                                      i === index
-                                        ? {
-                                            ...item,
-                                            image_url: e.target.value || null,
-                                          }
-                                        : item,
-                                  ),
-                                })
+                                updateDishCatalog(dish.id, { image_url: e.target.value || null })
                               }
                             />
                             <input
@@ -2047,19 +2073,8 @@ export default function Home() {
                               placeholder="Giá"
                               value={dish.price ?? ""}
                               onChange={(e) =>
-                                setData({
-                                  ...data,
-                                  dishCatalog: data.dishCatalog.map(
-                                    (item, i) =>
-                                      i === index
-                                        ? {
-                                            ...item,
-                                            price: e.target.value
-                                              ? Number(e.target.value)
-                                              : null,
-                                          }
-                                        : item,
-                                  ),
+                                updateDishCatalog(dish.id, {
+                                  price: e.target.value ? Number(e.target.value) : null,
                                 })
                               }
                             />
@@ -2068,18 +2083,7 @@ export default function Home() {
                                 type="checkbox"
                                 checked={dish.standalone}
                                 onChange={(e) =>
-                                  setData({
-                                    ...data,
-                                    dishCatalog: data.dishCatalog.map(
-                                      (item, i) =>
-                                        i === index
-                                          ? {
-                                              ...item,
-                                              standalone: e.target.checked,
-                                            }
-                                          : item,
-                                    ),
-                                  })
+                                  updateDishCatalog(dish.id, { standalone: e.target.checked })
                                 }
                               />
                               Mua lẻ
@@ -2094,11 +2098,7 @@ export default function Home() {
                         <button
                           className="primary"
                           disabled={busy}
-                          onClick={() =>
-                            void run("dish-catalog", {
-                              dishes: data.dishCatalog,
-                            })
-                          }
+                          onClick={() => void saveDishCatalog()}
                         >
                           Lưu cài đặt món
                         </button>

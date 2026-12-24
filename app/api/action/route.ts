@@ -412,9 +412,14 @@ export async function POST(req: NextRequest) {
           await tx`INSERT INTO dish_catalog(group_id,name,name_key,category,price,standalone,image_url,updated_at)
             VALUES(${g.id},${dish.name},${fold(dish.name)},${dish.category},${dish.price},${dish.standalone},${dish.image_url},now())
             ON CONFLICT(group_id,name_key) DO UPDATE SET name=excluded.name,category=excluded.category,price=excluded.price,standalone=excluded.standalone,image_url=excluded.image_url,updated_at=now()`;
-        for (const dish of dishes)
-          await tx`UPDATE menu_items SET category=${dish.category},price=${dish.price},standalone=${dish.standalone},image_url=${dish.image_url}
-            WHERE lower(name)=lower(${dish.name}) AND menu_id IN (SELECT id FROM menus WHERE group_id=${g.id} AND date >= (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)`;
+        const currentItems = await tx`SELECT mi.id,mi.name FROM menu_items mi
+          JOIN menus me ON me.id=mi.menu_id
+          WHERE me.group_id=${g.id} AND me.date >= (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`;
+        for (const dish of dishes) {
+          for (const current of currentItems.filter((item) => fold(item.name) === fold(dish.name)))
+            await tx`UPDATE menu_items SET category=${dish.category},price=${dish.price},standalone=${dish.standalone},image_url=${dish.image_url}
+              WHERE id=${current.id}`;
+        }
       } else if (b.action === "menu") {
         const items = z
           .array(
@@ -440,9 +445,9 @@ export async function POST(req: NextRequest) {
           return known
             ? {
                 ...item,
-                category: known.category || item.category,
+                category: item.id ? item.category : (known.category || item.category),
                 price: item.price ?? known.price,
-                standalone: known.standalone || item.standalone,
+                standalone: item.id ? item.standalone : (known.standalone || item.standalone),
                 image_url: item.id
                   ? item.image_url
                   : (item.image_url ?? known.image_url),
