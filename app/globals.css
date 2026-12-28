@@ -1127,8 +1127,8 @@ header {
 }
 .schedule-assignments {
   display: grid;
-  gap: 8px;
-  padding: 12px 0 4px;
+  gap: 4px;
+  padding: 8px 0 2px;
 }
 .schedule-assignment {
   display: grid;
@@ -1136,7 +1136,7 @@ header {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  padding: 8px 0;
+  padding: 2px 0;
 }
 .schedule-assignment .avatar {
   width: 34px;
@@ -1163,6 +1163,7 @@ header {
   gap: 5px;
   width: 58px;
   height: 34px;
+  margin: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
