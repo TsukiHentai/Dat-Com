@@ -1013,14 +1013,14 @@ export default function Home() {
                                     <img src={item.image_url} alt="" />
                                   ) : (
                                     <span>
-                                      {item.standalone ? (
-                                        <ShoppingBag size={24} />
-                                      ) : item.category === "Món rau" ? (
+                                      {item.category === "Món rau" ? (
                                         "🥬"
                                       ) : item.category === "Món canh" ? (
                                         "🥣"
                                       ) : item.category === "Tráng miệng" ? (
                                         "🍮"
+                                      ) : item.standalone ? (
+                                        <ShoppingBag size={24} />
                                       ) : (
                                         "🍱"
                                       )}
