@@ -4,7 +4,7 @@ import { isIP } from "node:net";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { db } from "../../../lib/db";
-import { fold } from "../../../lib/domain";
+import { fold, portionPrice } from "../../../lib/domain";
 import { memberIdentityKey, memberNameConflict } from "../../../lib/members";
 import { weekDates } from "../../../lib/calendar";
 
@@ -524,19 +524,6 @@ export async function POST(req: NextRequest) {
                 return matches.length === 1 ? matches[0].id : id;
               }),
             }));
-            const chosenSets = currentPortions.map((p) =>
-              p.items.map((id) => available.find((i) => i.id === id)),
-            );
-            const hasStandalone = chosenSets.some((set) =>
-              set.some((item) => item?.standalone),
-            );
-            const hasMeal = chosenSets.some((set) =>
-              set.some((item) => item && !item.standalone),
-            );
-            if (hasStandalone && hasMeal)
-              throw Error(
-                "Món mua lẻ không thể gọi chung với món trong suất cơm.",
-              );
             const priced = currentPortions.map((p) => {
               if (
                 new Set(p.items).size !== p.items.length ||
@@ -547,14 +534,15 @@ export async function POST(req: NextRequest) {
                 available.find((i) => i.id === id),
               );
               if (chosen.some((i) => !i)) throw Error("Món không còn phục vụ");
-              if (chosen.some((i) => i!.standalone) && chosen.length > 1)
-                throw Error("Món mua lẻ không thể ghép thành suất cơm.");
-              const standalone = chosen[0]!.standalone;
               return {
                 ...p,
-                price: standalone
-                  ? chosen[0]!.price || menu.price
-                  : Math.max(menu.price, ...chosen.map((i) => i!.price || 0)),
+                price: portionPrice(
+                  menu.price,
+                  chosen.map((item) => ({
+                    price: item!.price,
+                    standalone: item!.standalone,
+                  })),
+                ),
                 names: chosen.map((i) => i!.name),
               };
             });

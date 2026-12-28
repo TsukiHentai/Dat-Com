@@ -12,6 +12,10 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleDollarSign,
+  CircleCheck,
+  CircleAlert,
+  Info,
+  TriangleAlert,
   Trash2,
   LockKeyhole,
   ArrowRight,
@@ -33,6 +37,7 @@ import {
   totals,
   message,
   categories,
+  portionPrice,
   portionKey,
   Portion,
 } from "@/lib/domain";
@@ -88,6 +93,8 @@ type AuditLog = {
   device_label: string;
   created_at: string;
 };
+type ToastKind = "success" | "error" | "warning" | "info";
+type ToastNotice = { id: number; message: string; kind: ToastKind };
 type State = {
   admin: boolean;
   auditAdmin: boolean;
@@ -144,7 +151,8 @@ export default function Home() {
     [tab, setTab] = useState("Đặt cơm"),
     [data, setData] = useState<State | null>(null),
     [error, setError] = useState(""),
-    [notice, setNotice] = useState(""),
+    [toast, setToast] = useState<ToastNotice | null>(null),
+    [toastVisible, setToastVisible] = useState(false),
     [busy, setBusy] = useState(false),
     [dark, setDark] = useState(false);
   const [member, setMember] = useState(""),
@@ -174,6 +182,51 @@ export default function Home() {
   const dateRef = useRef(date);
   const previousItemsRef = useRef<Item[]>([]);
   const catalogDirtyRef = useRef(false);
+  const toastRef = useRef<ToastNotice | null>(null);
+  const toastSequenceRef = useRef(0);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastExitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const standaloneWarningShownRef = useRef(false);
+  function notify(message: string, kind: ToastKind = "info") {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    if (toastExitTimerRef.current) clearTimeout(toastExitTimerRef.current);
+    const next = { id: ++toastSequenceRef.current, message, kind };
+    toastRef.current = next;
+    setToast(next);
+    setToastVisible(true);
+    toastTimerRef.current = setTimeout(() => {
+      if (toastRef.current?.id !== next.id) return;
+      setToastVisible(false);
+      toastExitTimerRef.current = setTimeout(() => {
+        setToast((current) => {
+          if (current?.id !== next.id) return current;
+          toastRef.current = null;
+          return null;
+        });
+      }, 240);
+    }, 4800);
+  }
+  function dismissToast() {
+    const current = toastRef.current;
+    if (!current) return;
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    if (toastExitTimerRef.current) clearTimeout(toastExitTimerRef.current);
+    setToastVisible(false);
+    toastExitTimerRef.current = setTimeout(() => {
+      setToast((visible) => {
+        if (visible?.id !== current.id) return visible;
+        toastRef.current = null;
+        return null;
+      });
+    }, 240);
+  }
+  useEffect(
+    () => () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (toastExitTimerRef.current) clearTimeout(toastExitTimerRef.current);
+    },
+    [],
+  );
   useEffect(() => {
     dateRef.current = date;
   }, [date]);
@@ -250,7 +303,7 @@ export default function Home() {
       const result = await api("schedule", { weekStart: scheduleWeekStart });
       setAssignments(result.assignments || []);
     } catch (e) {
-      setNotice((e as Error).message);
+      setError((e as Error).message);
     }
   }, [api, scheduleWeekStart]);
   const loadAudit = useCallback(
@@ -315,14 +368,13 @@ export default function Home() {
     success = "Đã lưu thành công",
   ) {
     setBusy(true);
-    setNotice("");
     try {
       const result = await api(action, body);
       await refresh();
-      setNotice(success);
+      notify(success, "success");
       return result;
     } catch (e) {
-      setNotice((e as Error).message);
+      notify((e as Error).message, "error");
     } finally {
       setBusy(false);
     }
@@ -333,12 +385,11 @@ export default function Home() {
     success: string,
   ) {
     setBusy(true);
-    setNotice("");
     try {
       await api(action, body);
-      setNotice(success);
+      notify(success, "success");
     } catch (e) {
-      setNotice((e as Error).message);
+      notify((e as Error).message, "error");
     } finally {
       await refreshSchedule();
       setBusy(false);
@@ -360,6 +411,7 @@ export default function Home() {
           : "locked",
       );
       setAuditError(errorMessage);
+      notify(errorMessage, "error");
     } finally {
       setAuditLoading(false);
     }
@@ -367,14 +419,13 @@ export default function Home() {
   async function saveDishCatalog() {
     if (!data) return;
     setBusy(true);
-    setNotice("");
     try {
       await api("dish-catalog", { dishes: data.dishCatalog });
       catalogDirtyRef.current = false;
       await refresh();
-      setNotice("Đã lưu cài đặt món");
+      notify("Đã lưu cài đặt món", "success");
     } catch (e) {
-      setNotice((e as Error).message);
+      notify((e as Error).message, "error");
     } finally {
       setBusy(false);
     }
@@ -404,22 +455,23 @@ export default function Home() {
   async function copy(text: string) {
     try {
       await navigator.clipboard.writeText(text);
-      setNotice("Đã sao chép danh sách. Bạn có thể dán vào Zalo!");
+      notify("Đã sao chép danh sách. Bạn có thể dán vào Zalo!", "success");
     } catch {
-      setNotice(
+      notify(
         "Không đọc được clipboard. Hãy chọn và sao chép văn bản trong ô xem trước.",
+        "warning",
       );
     }
   }
   async function setDishImageFile(index: number, file: Blob) {
     const dish = draft[index];
     if (!dish?.name.trim()) {
-      setNotice("Nhập tên món trước khi dán ảnh.");
+      notify("Nhập tên món trước khi dán ảnh.", "warning");
       return;
     }
     if (busy) return;
     setBusy(true);
-    setNotice("Đang tối ưu ảnh…");
+    notify("Đang tối ưu ảnh…", "info");
     const url = URL.createObjectURL(file);
     try {
       const image = new window.Image();
@@ -458,10 +510,11 @@ export default function Home() {
         ),
       );
       await refresh();
-      setNotice("Đã tự lưu ảnh vào menu và kho món.");
+      notify("Đã tự lưu ảnh vào menu và kho món.", "success");
     } catch (error) {
-      setNotice(
+      notify(
         `Chưa lưu được ảnh: ${(error as Error).message}. Vui lòng dán lại để thử lại.`,
+        "error",
       );
     } finally {
       setBusy(false);
@@ -550,11 +603,12 @@ export default function Home() {
     (s, p) =>
       s +
       p.quantity *
-        Math.max(
+        portionPrice(
           data?.menu?.price || 0,
-          ...p.items.map(
-            (id) => data?.items.find((i) => i.id === id)?.price || 0,
-          ),
+          p.items.flatMap((id) => {
+            const item = data?.items.find((candidate) => candidate.id === id);
+            return item ? [{ price: item.price, standalone: item.standalone }] : [];
+          }),
         ),
     0,
   );
@@ -562,10 +616,21 @@ export default function Home() {
   const selectedHasStandalone = pendingItemIds.some(
     (id) => data?.items.find((item) => item.id === id)?.standalone,
   );
-  const selectedHasMeal = pendingItemIds.some(
-    (id) => !data?.items.find((item) => item.id === id)?.standalone,
-  );
-  const invalidMixedSelection = selectedHasStandalone && selectedHasMeal;
+  function toggleSelectedItem(item: Item) {
+    const id = item.id!;
+    if (selected.includes(id)) {
+      setSelected((current) => current.filter((currentId) => currentId !== id));
+      return;
+    }
+    setSelected((current) => [...current, id]);
+    if (item.standalone && !standaloneWarningShownRef.current) {
+      standaloneWarningShownRef.current = true;
+      notify(
+        "Món mua lẻ được phép đặt cùng món khác. Món trong suất tính theo giá suất hoặc giá món thường cao nhất; mỗi món mua lẻ cộng giá riêng. Nếu chỉ mua lẻ thì không cộng giá suất.",
+        "warning",
+      );
+    }
+  }
   const groupedMeals = Object.values(
     (data?.orders || [])
       .flatMap((order) => order.portions.map((portion) => ({ order, portion })))
@@ -734,12 +799,6 @@ export default function Home() {
         </header>
         <div className="content">
           {error && <div className="alert">{error}</div>}
-          {notice && (
-            <div role="status" className="toast" onClick={() => setNotice("")}>
-              {notice}
-              <button aria-label="Đóng thông báo">×</button>
-            </div>
-          )}
           {!data ? (
             <section className="login card">
               <span className="eyebrow">CƠM TRƯA 365</span>
@@ -946,13 +1005,7 @@ export default function Home() {
                                     ? "selected"
                                     : "")
                                 }
-                                onClick={() =>
-                                  setSelected((s) =>
-                                    s.includes(item.id!)
-                                      ? s.filter((id) => id !== item.id)
-                                      : [...s, item.id!],
-                                  )
-                                }
+                                onClick={() => toggleSelectedItem(item)}
                               >
                                 <div className="food-art">
                                   {item.image_url ? (
@@ -1245,7 +1298,7 @@ export default function Home() {
                         ))}
                       </div>
                       <button
-                        disabled={!selected.length || invalidMixedSelection}
+                        disabled={!selected.length}
                         onClick={() => {
                           setCart(pending);
                           setSelected([]);
@@ -1255,10 +1308,11 @@ export default function Home() {
                       >
                         <Plus size={16} /> Thêm tổ hợp suất khác
                       </button>
-                      {invalidMixedSelection && (
-                        <div className="inline-warning">
-                          Món mua lẻ không thể gọi chung với món trong suất cơm.
-                          Hãy chọn riêng một loại.
+                      {selectedHasStandalone && (
+                        <div className="inline-warning" role="status">
+                          Món mua lẻ được tính giá riêng. Món trong suất tính theo
+                          giá suất hoặc món thường cao nhất; nếu chỉ mua lẻ thì
+                          không cộng giá suất cơm.
                         </div>
                       )}
                       <div className="total">
@@ -1271,8 +1325,7 @@ export default function Home() {
                           busy ||
                           menuLocked ||
                           !selectedMember ||
-                          !pending.length ||
-                          invalidMixedSelection
+                          !pending.length
                         }
                         onClick={async () => {
                           if (!selectedMember) return;
@@ -1320,7 +1373,7 @@ export default function Home() {
                         try {
                           setRaw(await navigator.clipboard.readText());
                         } catch {
-                          setNotice("Vui lòng dán thủ công vào ô văn bản.");
+                          notify("Vui lòng dán thủ công vào ô văn bản.", "warning");
                         }
                       }}
                     >
@@ -1334,12 +1387,13 @@ export default function Home() {
                           const p = parseMenu(raw, date);
                           setDraft(sortMenuItems(p.items));
                           setDate(p.date);
-                          setNotice(
+                          notify(
                             p.warnings.join("\n") ||
                               `Đã tìm thấy ${p.items.length} món`,
+                            p.warnings.length ? "warning" : "success",
                           );
                         } catch (e) {
-                          setNotice((e as Error).message);
+                          notify((e as Error).message, "error");
                         }
                       }}
                     >
@@ -1432,8 +1486,9 @@ export default function Home() {
                             if (image) {
                               setDishImageFile(i, image);
                             } else {
-                              setNotice(
+                              notify(
                                 "Clipboard không có ảnh. Hãy chọn Sao chép hình ảnh hoặc chụp màn hình, rồi Ctrl+V tại ô này.",
+                                "warning",
                               );
                             }
                           }}
@@ -2151,6 +2206,21 @@ export default function Home() {
           </footer>
         </div>
       </main>
+      {toast && (
+        <div
+          key={toast.id}
+          role={toast.kind === "error" ? "alert" : "status"}
+          aria-live={toast.kind === "error" ? "assertive" : "polite"}
+          className={`toast toast-${toast.kind}${toastVisible ? " is-visible" : ""}`}
+          data-toast-id={toast.id}
+        >
+          {toast.kind === "success" ? <CircleCheck size={19} /> :
+            toast.kind === "error" ? <CircleAlert size={19} /> :
+              toast.kind === "warning" ? <TriangleAlert size={19} /> : <Info size={19} />}
+          <span className="toast-message">{toast.message}</span>
+          <button type="button" aria-label="Đóng thông báo" onClick={dismissToast}>×</button>
+        </div>
+      )}
     </div>
   );
 }

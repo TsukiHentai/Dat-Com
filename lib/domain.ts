@@ -86,6 +86,19 @@ export type Portion = {
   price?: number;
   names?: string[];
 };
+export function portionPrice(
+  basePrice: number,
+  items: readonly { price: number | null; standalone: boolean }[],
+) {
+  const mealItems = items.filter((item) => !item.standalone);
+  const mealPrice = mealItems.length
+    ? Math.max(basePrice, ...mealItems.map((item) => item.price ?? 0))
+    : 0;
+  const standalonePrice = items
+    .filter((item) => item.standalone)
+    .reduce((sum, item) => sum + (item.price || basePrice), 0);
+  return mealPrice + standalonePrice;
+}
 export function portionKey(portion: Portion) {
   const names = (portion.names || []).map((name) => fold(name.trim())).filter(Boolean);
   const dishes = names.length ? names.sort() : [...portion.items].sort();
