@@ -269,7 +269,28 @@ export async function POST(req: NextRequest) {
         const [settings] =
           await tx`SELECT value FROM settings WHERE group_id=${g.id}`;
         const members =
-          await tx`SELECT m.*,count(p.id)::int AS trips FROM members m LEFT JOIN pickup_history p ON p.member_id=m.id WHERE m.group_id=${g.id} GROUP BY m.id ORDER BY m.name`;
+          await tx`WITH pickup_events AS (
+            SELECT a.member_id,a.pickup_date AS event_date,0 AS source_priority
+            FROM pickup_assignments a
+            WHERE a.group_id=${g.id}
+              AND a.pickup_date <= (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+            UNION ALL
+            SELECT p.member_id,me.date AS event_date,1 AS source_priority
+            FROM pickup_history p
+            JOIN menus me ON me.id=p.menu_id
+            WHERE me.group_id=${g.id}
+              AND me.date <= (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+          ), deduplicated AS (
+            SELECT member_id,event_date,
+              row_number() OVER (PARTITION BY member_id,event_date ORDER BY source_priority) AS row_num
+            FROM pickup_events
+          ), trip_counts AS (
+            SELECT member_id,count(*)::int AS trips
+            FROM deduplicated WHERE row_num=1 GROUP BY member_id
+          )
+          SELECT m.*,coalesce(t.trips,0)::int AS trips
+          FROM members m LEFT JOIN trip_counts t ON t.member_id=m.id
+          WHERE m.group_id=${g.id} ORDER BY m.name`;
         const items = menu
           ? await tx`SELECT * FROM menu_items WHERE menu_id=${menu.id} AND active ORDER BY position`
           : [];
@@ -279,7 +300,28 @@ export async function POST(req: NextRequest) {
           ? await tx`SELECT o.id,o.member_id,o.portions,o.paid,o.late,o.created_at,m.name,true AS editable FROM orders o JOIN members m ON m.id=o.member_id WHERE menu_id=${menu.id} ORDER BY o.created_at`
           : [];
         const history =
-          await tx`SELECT p.*,m.name,me.date FROM pickup_history p JOIN members m ON m.id=p.member_id JOIN menus me ON me.id=p.menu_id WHERE me.group_id=${g.id} ORDER BY me.date DESC LIMIT 100`;
+          await tx`WITH pickup_events AS (
+            SELECT a.id::text AS id,a.member_id,a.pickup_date AS date,0 AS source_priority
+            FROM pickup_assignments a
+            WHERE a.group_id=${g.id}
+              AND a.pickup_date <= (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+            UNION ALL
+            SELECT p.id::text AS id,p.member_id,me.date,1 AS source_priority
+            FROM pickup_history p
+            JOIN menus me ON me.id=p.menu_id
+            WHERE me.group_id=${g.id}
+              AND me.date <= (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+          ), deduplicated AS (
+            SELECT id,member_id,date,
+              row_number() OVER (PARTITION BY member_id,date ORDER BY source_priority) AS row_num
+            FROM pickup_events
+          )
+          SELECT d.id,d.member_id,d.date,m.name,
+            CASE WHEN d.id IN (SELECT a.id::text FROM pickup_assignments a WHERE a.group_id=${g.id})
+              THEN 'assignment' ELSE 'legacy' END AS source
+          FROM deduplicated d JOIN members m ON m.id=d.member_id
+          WHERE d.row_num=1
+          ORDER BY d.date DESC,m.name,d.id`;
         const reports =
           await tx`SELECT me.date,m.name,o.portions,o.paid FROM orders o JOIN menus me ON me.id=o.menu_id JOIN members m ON m.id=o.member_id WHERE me.group_id=${g.id} ORDER BY me.date DESC LIMIT 5000`;
         return {

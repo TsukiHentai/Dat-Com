@@ -109,7 +109,7 @@ type State = {
   menu: null | { id: string; price: number; cutoff: string; status: string };
   items: Item[];
   orders: Order[];
-  history: { id: string; date: string; name: string }[];
+  history: { id: string; date: string; name: string; source?: "assignment" | "legacy" }[];
   reports: (Order & { date: string })[];
   dishCatalog: {
     id: string;
@@ -1867,7 +1867,9 @@ export default function Home() {
                       <div className="order-row" key={h.id}>
                         <span>{String(h.date).slice(0, 10)}</span>
                         <strong>{h.name}</strong>
-                        <span className="pill">Đã xác nhận</span>
+                        <span className="pill">
+                          {h.source === "assignment" ? "Đã phân công" : "Đã xác nhận"}
+                        </span>
                       </div>
                     ))
                   ) : (
