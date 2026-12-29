@@ -24,7 +24,6 @@ import {
   Users,
   Leaf,
   Copy,
-  Check,
   Search,
   LogOut,
   BarChart3,
@@ -146,6 +145,75 @@ const sortMenuItems = <T extends { category: string; standalone: boolean }>(
       (a.standalone ? 99 : (menuCategoryOrder[a.category] ?? 6)) -
       (b.standalone ? 99 : (menuCategoryOrder[b.category] ?? 6)),
   );
+
+function OrderBanner({ menu, defaultCutoff, busy, onReopen }: {
+  menu: State["menu"];
+  defaultCutoff: string;
+  busy: boolean;
+  onReopen: () => void;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  const cutoff = menu ? new Date(menu.cutoff) : null;
+  const remaining = cutoff ? cutoff.getTime() - now : 0;
+  const open = menu?.status === "open";
+  const counting = open && remaining > 0;
+
+  useEffect(() => {
+    if (!counting) return;
+    // Only the displayed minute and the cutoff itself need a clock update.
+    const delay = Math.min(remaining, (remaining % 60000) + 1);
+    const clock = window.setTimeout(() => setNow(Date.now()), delay);
+    return () => window.clearTimeout(clock);
+  }, [counting, remaining]);
+
+  return (
+    <>
+      <section className="banner">
+        <div>
+          <span className="pill">
+            {!open
+              ? "Đã đóng đăng ký"
+              : counting
+                ? "● Đang nhận đăng ký"
+                : "⚠ Đã quá giờ chốt · vẫn nhận đơn"}
+          </span>
+          <h2>Một bữa trưa ngon đang chờ bạn 🍱</h2>
+          <p>Chọn món yêu thích, phần còn lại để Cơm Trưa 365 lo!</p>
+        </div>
+        <div className="deadline">
+          <small>THỜI GIAN CÒN LẠI</small>
+          <strong>
+            {counting
+              ? `${String(Math.floor(remaining / 3600000)).padStart(2, "0")} : ${Math.floor(remaining / 60000) % 60}`
+              : "— : —"}
+          </strong>
+          <span>
+            Chốt đơn lúc{" "}
+            {cutoff
+              ? cutoff.toLocaleTimeString("vi-VN", {
+                  timeZone: "Asia/Ho_Chi_Minh",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })
+              : defaultCutoff}
+          </span>
+          {menu && !open && (
+            <button className="reopen-button" disabled={busy} onClick={onReopen}>
+              Mở lại thêm 1 giờ
+            </button>
+          )}
+        </div>
+      </section>
+      {open && !counting && (
+        <div className="late-warning" role="status">
+          ⚠ Bạn vẫn có thể đặt cơm, nhưng đơn sau giờ chốt sẽ làm
+          tăng xác suất được chọn đi mua cơm.
+        </div>
+      )}
+    </>
+  );
+}
+
 export default function Home() {
   const [date, setDate] = useState(today()),
     [tab, setTab] = useState("Đặt cơm"),
@@ -170,7 +238,6 @@ export default function Home() {
     [price, setPrice] = useState(40000),
     [cutoff, setCutoff] = useState("10:30"),
     [names, setNames] = useState("");
-  const [now, setNow] = useState(() => Date.now());
   const [scheduleWeekStart, setScheduleWeekStart] = useState(() => startOfVietnamWeek(today()));
   const [assignments, setAssignments] = useState<PickupAssignment[]>([]);
   const [auditStatus, setAuditStatus] = useState<"unknown" | "locked" | "unconfigured" | "unlocked">("unknown");
@@ -352,10 +419,8 @@ export default function Home() {
     if (saved) queueMicrotask(() => setMember(saved));
     queueMicrotask(() => void refresh());
     const timer = setInterval(() => void refresh(), 4000);
-    const clock = setInterval(() => setNow(Date.now()), 1000);
     return () => {
       clearInterval(timer);
-      clearInterval(clock);
     };
   }, [refresh]);
   useEffect(() => {
@@ -524,8 +589,7 @@ export default function Home() {
   const stats = totals(data?.orders || []),
     mine = data?.orders.find((o) => o.member_id === member),
     noTodayMenu = date === today() && !data?.menu,
-    menuLocked = !data?.menu || data.menu.status !== "open",
-    pastCutoff = !!data?.menu && new Date(data.menu.cutoff).getTime() <= now;
+    menuLocked = !data?.menu || data.menu.status !== "open";
   const orderedMemberIds = new Set(data?.orders.map((order) => order.member_id) || []);
   const memberChoices = uniqueMemberChoices(
     data?.members.filter((candidate) => candidate.active) || [],
@@ -738,6 +802,7 @@ export default function Home() {
           {tabs.map(([label, Icon]) => (
             <button
               key={label}
+              aria-current={tab === label ? "page" : undefined}
               className={tab === label ? "active" : ""}
               onClick={() =>
                 label === "Menu hôm nay" ? editMenu() : setTab(label)
@@ -812,7 +877,7 @@ export default function Home() {
                   <span className="eyebrow">
                     BỮA TRƯA VUI VẺ, NGÀY LÀM VIỆC HỨNG KHỞI
                   </span>
-                  <h1>
+                  <h1 key={tab}>
                     {tab === "Đặt cơm"
                       ? `Chào ${data.members.find((m) => m.id === member)?.name || "bạn"}, hôm nay ăn gì?`
                       : tab === "Lịch lấy cơm"
@@ -879,72 +944,16 @@ export default function Home() {
                 })}
               </div>
               {tab === "Đặt cơm" && (
-                <>
-                  <section className="banner">
-                    <div>
-                      <span className="pill">
-                        {menuLocked
-                          ? "Đã đóng đăng ký"
-                          : pastCutoff
-                            ? "⚠ Đã quá giờ chốt · vẫn nhận đơn"
-                            : "● Đang nhận đăng ký"}
-                      </span>
-                      <h2>Một bữa trưa ngon đang chờ bạn 🍱</h2>
-                      <p>
-                        Chọn món yêu thích, phần còn lại để Cơm Trưa 365 lo!
-                      </p>
-                    </div>
-                    <div className="deadline">
-                      <small>THỜI GIAN CÒN LẠI</small>
-                      <strong>
-                        {data.menu && !pastCutoff && !menuLocked
-                          ? `${Math.floor(
-                              (new Date(data.menu.cutoff).getTime() - now) /
-                                3600000,
-                            )
-                              .toString()
-                              .padStart(
-                                2,
-                                "0",
-                              )} : ${Math.floor((new Date(data.menu.cutoff).getTime() - now) / 60000) % 60}`
-                          : "— : —"}
-                      </strong>
-                      <span>
-                        Chốt đơn lúc{" "}
-                        {data.menu
-                          ? new Date(data.menu.cutoff).toLocaleTimeString(
-                              "vi-VN",
-                              {
-                                timeZone: "Asia/Ho_Chi_Minh",
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              },
-                            )
-                          : data.settings.cutoff}
-                      </span>
-                      {data.menu && menuLocked && (
-                        <button
-                          className="reopen-button"
-                          disabled={busy}
-                          onClick={() =>
-                            void run(
-                              "status",
-                              { status: "open" },
-                              "Đã mở lại đăng ký thêm 1 giờ",
-                            )
-                          }
-                        >
-                          Mở lại thêm 1 giờ
-                        </button>
-                      )}
-                    </div>
-                  </section>
-                  {pastCutoff && !menuLocked && (
-                    <div className="late-warning" role="status">
-                      ⚠ Bạn vẫn có thể đặt cơm, nhưng đơn sau giờ chốt sẽ làm
-                      tăng xác suất được chọn đi mua cơm.
-                    </div>
-                  )}
+                <div className="tab-panel">
+                  <OrderBanner
+                    key={`${data.menu?.cutoff}-${data.menu?.status}`}
+                    menu={data.menu}
+                    defaultCutoff={data.settings.cutoff}
+                    busy={busy}
+                    onReopen={() =>
+                      void run("status", { status: "open" }, "Đã mở lại đăng ký thêm 1 giờ")
+                    }
+                  />
                   <div className="order-layout">
                     <section>
                       <div className="section-heading">
@@ -969,6 +978,7 @@ export default function Home() {
                         {["Tất cả", ...categories].map((c) => (
                           <button
                             className={filter === c ? "chosen" : ""}
+                            aria-pressed={filter === c}
                             onClick={() => setFilter(c)}
                             key={c}
                           >
@@ -999,12 +1009,8 @@ export default function Home() {
                               <button
                                 key={item.id}
                                 disabled={menuLocked || item.sold_out}
-                                className={
-                                  "food card " +
-                                  (selected.includes(item.id!)
-                                    ? "selected"
-                                    : "")
-                                }
+                                className="food card"
+                                aria-pressed={selected.includes(item.id!)}
                                 onClick={() => toggleSelectedItem(item)}
                               >
                                 <div className="food-art">
@@ -1027,11 +1033,7 @@ export default function Home() {
                                     </span>
                                   )}
                                   <b>{String(i + 1).padStart(2, "0")}</b>
-                                  <span className="checkbox">
-                                    {selected.includes(item.id!) && (
-                                      <Check size={16} />
-                                    )}
-                                  </span>
+                                  <span className="checkbox" aria-hidden="true" />
                                 </div>
                                 <div className="food-info">
                                   <small>{item.category}</small>
@@ -1238,7 +1240,12 @@ export default function Home() {
                       </label>
                       <div className="chips">
                         {["Ít cơm", "Không hành", "Không cay"].map((n) => (
-                          <button key={n} onClick={() => setNote(n)}>
+                          <button
+                            key={n}
+                            className={note === n ? "chosen" : ""}
+                            aria-pressed={note === n}
+                            onClick={() => setNote(n)}
+                          >
                             {n}
                           </button>
                         ))}
@@ -1263,7 +1270,7 @@ export default function Home() {
                       )}
                       <div className="total">
                         <span>Tổng dự kiến</span>
-                        <strong>{money(estimated)}</strong>
+                        <strong key={estimated}>{money(estimated)}</strong>
                       </div>
                       <button
                         className="primary wide"
@@ -1352,10 +1359,10 @@ export default function Home() {
                       </section>
                     </section>
                   </div>
-                </>
+                </div>
               )}
               {tab === "Menu hôm nay" && (
-                <section className="card editor">
+                <section className="tab-panel card editor">
                   <h2>Menu thực đơn hôm nay</h2>
                   <p>
                     Dán tin nhắn, kiểm tra lại ngày và chỉnh sửa món trước khi
@@ -1631,7 +1638,7 @@ export default function Home() {
                 </section>
               )}
               {tab === "Đơn hôm nay" && (
-                <section className="card editor">
+                <section className="tab-panel card editor">
                   <div className="section-heading">
                     <h2>Danh sách đăng ký</h2>
                     {data.admin && (
@@ -1751,7 +1758,7 @@ export default function Home() {
                 </section>
               )}
               {tab === "Lịch lấy cơm" && (
-                <section className="card pickup-schedule">
+                <section className="tab-panel card pickup-schedule">
                   <div className="schedule-heading">
                     <div>
                       <span className="eyebrow">PHÂN CÔNG THỦ CÔNG</span>
@@ -1860,7 +1867,7 @@ export default function Home() {
                 </section>
               )}
               {tab === "Lịch sử" && (
-                <section className="card editor">
+                <section className="tab-panel card editor">
                   <h2>Lịch sử người lấy cơm</h2>
                   {data.history.length ? (
                     data.history.map((h) => (
@@ -1892,7 +1899,7 @@ export default function Home() {
                 </section>
               )}
               {tab === "Nhật ký" && (
-                <section className="card editor audit-panel">
+                <section className="tab-panel card editor audit-panel">
                   <div className="section-heading">
                     <h2><Activity size={21} /> Nhật ký hoạt động</h2>
                     {auditStatus === "unlocked" && (
@@ -1974,7 +1981,7 @@ export default function Home() {
                 </section>
               )}
               {tab === "Thêm" && (
-                <div className="more-grid">
+                <div className="tab-panel more-grid">
                   <section className="card editor">
                     <h2>
                       <Users /> Thành viên

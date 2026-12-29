@@ -1,5 +1,7 @@
 @import url("https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap");
 :root {
+  --ease-out: cubic-bezier(.2, .75, .25, 1);
+  --feedback: 160ms var(--ease-out);
   font-family: "Be Vietnam Pro", Arial, sans-serif;
   color: #28372e;
   background: #fafaf7;
@@ -99,7 +101,12 @@ button {
   align-items: center;
   justify-content: center;
   gap: 7px;
-  transition: 0.2s;
+  transition:
+    transform var(--feedback),
+    color var(--feedback),
+    background-color var(--feedback),
+    border-color var(--feedback),
+    opacity var(--feedback);
 }
 button:hover {
   border-color: #f97316;
@@ -119,6 +126,12 @@ select {
   padding: 12px;
   width: 100%;
   outline: none;
+}
+input,
+textarea,
+select,
+.member-picker-input-wrap {
+  transition: border-color var(--feedback), box-shadow var(--feedback);
 }
 input:focus,
 textarea:focus,
@@ -162,9 +175,10 @@ input[type="checkbox"] {
   background: #fff;
   vertical-align: -4px;
   transition:
-    background 0.18s ease,
-    border-color 0.18s ease,
-    transform 0.18s ease;
+    background-color var(--feedback),
+    border-color var(--feedback),
+    box-shadow var(--feedback),
+    transform var(--feedback);
 }
 input[type="checkbox"]:hover {
   border-color: #f97316;
@@ -293,6 +307,12 @@ nav button {
 nav button.active {
   background: #fff0e4;
   color: #ec7020;
+}
+nav button svg {
+  transition: transform 220ms var(--ease-out);
+}
+nav button.active svg {
+  transform: scale(1.1);
 }
 nav em {
   margin-left: auto;
@@ -555,8 +575,9 @@ header {
   padding: 0;
   overflow: hidden;
 }
-.food.selected {
-  border: 2px solid #ed853d;
+.food[aria-pressed="true"] {
+  border-color: #ed853d;
+  box-shadow: 0 0 0 1px #ed853d;
 }
 .food-art {
   height: 145px;
@@ -595,6 +616,8 @@ header {
   padding: 5px 6px;
 }
 .checkbox {
+  display: grid;
+  place-items: center;
   position: absolute;
   right: 12px;
   top: 12px;
@@ -603,11 +626,27 @@ header {
   background: white;
   border: 1px solid #d9dacd;
   border-radius: 6px;
-}
-.selected .checkbox {
-  background: #f47b2c;
   color: white;
-  border: 0;
+  transition: background-color var(--feedback), border-color var(--feedback);
+}
+.food[aria-pressed="true"] .checkbox {
+  background: #f47b2c;
+  border-color: #f47b2c;
+}
+.checkbox::after {
+  content: "";
+  width: 5px;
+  height: 10px;
+  margin-top: -2px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  opacity: 0;
+  transform: rotate(45deg) scale(.65);
+  transition: opacity 120ms ease, transform 180ms var(--ease-out);
+}
+.food[aria-pressed="true"] .checkbox::after {
+  opacity: 1;
+  transform: rotate(45deg) scale(1);
 }
 .food-info {
   padding: 15px;
@@ -1427,38 +1466,46 @@ header {
   margin-bottom: 15px;
   font-size: 12px;
 }
-@keyframes page-enter {
+@keyframes reveal {
   from {
     opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+    transform: translateY(5px);
   }
 }
-main > * {
-  animation: page-enter 0.45s ease both;
+.tab-panel,
+.heading h1 {
+  animation: reveal 220ms var(--ease-out);
 }
-.card {
+.member-picker-options,
+.total strong {
+  animation: reveal var(--feedback);
+}
+button.food {
   transition:
-    transform 0.22s ease,
-    box-shadow 0.22s ease,
-    border-color 0.22s ease;
+    transform var(--feedback),
+    box-shadow var(--feedback),
+    border-color var(--feedback);
 }
-.card:hover {
-  border-color: #f1d4b8;
-  box-shadow: 0 12px 30px #795d3312;
+@media (hover: hover) and (pointer: fine) {
+  .food:where(:enabled):hover {
+    transform: translateY(-2px);
+  }
 }
-button:active:not(:disabled) {
-  transform: translateY(1px) scale(0.98);
+button:enabled:active {
+  transform: scale(.98);
+  transition-duration: 75ms;
 }
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+    animation: none !important;
+    transition: none !important;
+  }
+  button:enabled:active,
+  .food:where(:enabled):hover,
+  input[type="checkbox"]:active {
+    transform: none;
   }
 }
 .toast {
@@ -1489,6 +1536,12 @@ button:active:not(:disabled) {
   opacity: 1;
   transform: translateY(0);
   pointer-events: auto;
+}
+@starting-style {
+  .toast.is-visible {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
 }
 .toast-success > svg { color: #327b4f; }
 .toast-error { border-color: #e4b9b2; background: #fff6f4; }
@@ -1593,6 +1646,11 @@ footer {
 .dark button:not(.primary):not(.food) {
   background: #303e33;
   color: #d6deca;
+}
+.dark nav button.active,
+.dark .chips button.chosen {
+  background: #553921;
+  color: #ffbe86;
 }
 @media (min-width: 1500px) {
   .food-grid {
