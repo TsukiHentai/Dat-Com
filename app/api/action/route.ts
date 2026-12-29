@@ -7,6 +7,7 @@ import { db } from "../../../lib/db";
 import { fold, portionPrice } from "../../../lib/domain";
 import { memberIdentityKey, memberNameConflict } from "../../../lib/members";
 import { weekDates } from "../../../lib/calendar";
+import { readMealMonth } from "../../../lib/meal-calendar";
 
 const uuid = z.uuid();
 const str = z.string().trim().min(1).max(200);
@@ -259,11 +260,13 @@ export async function POST(req: NextRequest) {
       if (b.action === "schedule") {
         const weekStart = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).parse(b.weekStart);
         const days = weekDates(weekStart);
-        const assignments = await tx`SELECT a.id,a.pickup_date,a.member_id,a.paid,a.version,m.name,m.avatar
-          FROM pickup_assignments a JOIN members m ON m.id=a.member_id
+        const assignments = await tx`SELECT a.id,to_char(a.pickup_date,'YYYY-MM-DD') AS pickup_date,a.member_id,a.paid,a.version,m.name,m.avatar
+          FROM pickup_assignments a JOIN members m ON m.id=a.member_id AND m.group_id=a.group_id
           WHERE a.group_id=${g.id} AND a.pickup_date BETWEEN ${days[0]} AND ${days[6]}
           ORDER BY a.pickup_date,m.name,a.id`;
-        return { assignments };
+        if (!b.monthStart) return { assignments };
+        const month = z.string().regex(/^\d{4}-\d{2}-01$/).parse(b.monthStart);
+        return { assignments, meals: await readMealMonth(tx, g.id, month) };
       }
       if (b.action === "state") {
         const [settings] =

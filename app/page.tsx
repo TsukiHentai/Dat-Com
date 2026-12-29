@@ -45,7 +45,8 @@ import {
   matchesMemberSearch,
   uniqueMemberChoices,
 } from "@/lib/members";
-import { shiftIsoDate, startOfVietnamWeek, vietnamDate, weekDates } from "@/lib/calendar";
+import { monthStart, shiftIsoDate, startOfVietnamWeek, vietnamDate, weekDates, type MonthlyMeals } from "@/lib/calendar";
+import { DatePicker, MealCalendar, PickupPicker } from "./calendars";
 type Item = {
   id?: string;
   name: string;
@@ -239,7 +240,12 @@ export default function Home() {
     [cutoff, setCutoff] = useState("10:30"),
     [names, setNames] = useState("");
   const [scheduleWeekStart, setScheduleWeekStart] = useState(() => startOfVietnamWeek(today()));
-  const [assignments, setAssignments] = useState<PickupAssignment[]>([]);
+  const [scheduleMonth, setScheduleMonth] = useState(() => monthStart(date));
+  const [schedule, setSchedule] = useState<{
+    week: string; month: string; assignments: PickupAssignment[]; meals: MonthlyMeals;
+  }>();
+  const scheduleRequest = useRef(0);
+  const assignments = schedule?.week === scheduleWeekStart ? schedule.assignments : [];
   const [auditStatus, setAuditStatus] = useState<"unknown" | "locked" | "unconfigured" | "unlocked">("unknown");
   const [auditPassword, setAuditPassword] = useState("");
   const [auditError, setAuditError] = useState("");
@@ -369,13 +375,19 @@ export default function Home() {
     }
   }, [api, date]);
   const refreshSchedule = useCallback(async () => {
+    const request = ++scheduleRequest.current;
     try {
-      const result = await api("schedule", { weekStart: scheduleWeekStart });
-      setAssignments(result.assignments || []);
+      const result = await api("schedule", { weekStart: scheduleWeekStart, monthStart: scheduleMonth });
+      if (request !== scheduleRequest.current) return;
+      setSchedule({
+        week: scheduleWeekStart, month: scheduleMonth,
+        assignments: result.assignments, meals: result.meals,
+      });
     } catch (e) {
-      setError((e as Error).message);
+      if (request === scheduleRequest.current) setError((e as Error).message);
     }
-  }, [api, scheduleWeekStart]);
+  }, [api, scheduleWeekStart, scheduleMonth]);
+  const latestScheduleRefresh = useRef(refreshSchedule);
   const loadAudit = useCallback(
     async (offset = 0, append = false) => {
       setAuditLoading(true);
@@ -404,12 +416,18 @@ export default function Home() {
     [api],
   );
   useEffect(() => {
+    scheduleRequest.current++;
+    latestScheduleRefresh.current = refreshSchedule;
     if (tab !== "Lịch lấy cơm") return;
-    const initial = window.setTimeout(() => void refreshSchedule(), 0);
-    const timer = window.setInterval(() => void refreshSchedule(), 4000);
+    let stopped = false;
+    async function poll() {
+      await refreshSchedule();
+      if (!stopped) timer = window.setTimeout(poll, 4000);
+    }
+    let timer = window.setTimeout(poll, 0);
     return () => {
-      window.clearTimeout(initial);
-      window.clearInterval(timer);
+      stopped = true;
+      window.clearTimeout(timer);
     };
   }, [tab, refreshSchedule]);
   useEffect(() => {
@@ -459,7 +477,7 @@ export default function Home() {
     } catch (e) {
       notify((e as Error).message, "error");
     } finally {
-      await refreshSchedule();
+      await latestScheduleRefresh.current();
       setBusy(false);
     }
   }
@@ -897,12 +915,13 @@ export default function Home() {
                     vui vẻ!
                   </p>
                 </div>
-                <input
-                  aria-label="Ngày đặt cơm"
-                  type="date"
+                <DatePicker
                   value={date}
-                  onChange={(e) => {
-                    setDate(e.target.value);
+                  onChange={(day) => {
+                    setScheduleWeekStart(startOfVietnamWeek(day));
+                    setScheduleMonth(monthStart(day));
+                    if (day === date) return;
+                    setDate(day);
                     setData((previous) =>
                       previous
                         ? { ...previous, menu: null, items: [], orders: [] }
@@ -1843,32 +1862,26 @@ export default function Home() {
                               <p className="schedule-empty">Chưa phân công người mua cơm.</p>
                             )}
                           </div>
-                          <label className="schedule-add">
-                            <span>Thêm người đi mua</span>
-                            <select
-                              aria-label={`Thêm người đi mua ${weekdayNames[index]}`}
-                              value=""
-                              disabled={busy || !data.members.some((person) => person.active && !assignedIds.has(person.id))}
-                              onChange={(event) => {
-                                const memberId = event.currentTarget.value;
-                                if (!memberId) return;
-                                void updateSchedule("pickup-add", {
-                                  pickupDate: day,
-                                  memberId,
-                                }, "Đã thêm người vào lịch lấy cơm");
-                              }}
-                            >
-                              <option value="">Chọn thành viên…</option>
-                              {data.members
-                                .filter((person) => person.active && !assignedIds.has(person.id))
-                                .map((person) => <option value={person.id} key={person.id}>{person.name}</option>)}
-                            </select>
-                          </label>
+                          <PickupPicker
+                            label={`Thêm người đi mua ${weekdayNames[index]}`}
+                            members={data.members.filter((person) => person.active && !assignedIds.has(person.id))}
+                            disabled={busy || schedule?.week !== scheduleWeekStart}
+                            onPick={(memberId) => void updateSchedule("pickup-add", {
+                              pickupDate: day, memberId,
+                            }, "Đã thêm người vào lịch lấy cơm")}
+                          />
                         </article>
                       );
                     })}
                   </div>
                 </section>
+              )}
+              {tab === "Lịch lấy cơm" && (
+                <MealCalendar
+                  month={scheduleMonth}
+                  onMonthChange={setScheduleMonth}
+                  meals={schedule?.month === scheduleMonth ? schedule.meals : undefined}
+                />
               )}
               {tab === "Lịch sử" && (
                 <section className="tab-panel card editor">

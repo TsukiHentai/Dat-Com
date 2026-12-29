@@ -381,9 +381,6 @@ header {
   justify-content: space-between;
   margin-bottom: 25px;
 }
-.heading > input {
-  width: 160px;
-}
 .heading p {
   font-size: 11px;
   margin-top: 7px;
@@ -1292,17 +1289,6 @@ header {
   font-size: 11px;
   line-height: 1.5;
 }
-.schedule-add {
-  display: grid;
-  gap: 5px;
-  margin: 8px 0 0;
-  font-size: 9px;
-}
-.schedule-add select {
-  min-width: 0;
-  padding: 8px 25px 8px 8px;
-  font-size: 10px;
-}
 .audit-locked {
   max-width: 620px;
   margin: 20px auto;
@@ -1774,7 +1760,7 @@ footer {
 .dark .member-picker-options .member-duplicate-hint {
   color: #efbd8a;
 }
-.dark button:not(.primary):not(.food) {
+.dark button:not(.primary):not(.food):where(:not(.cal *)) {
   background: #303e33;
   color: #d6deca;
 }
@@ -1984,11 +1970,6 @@ footer {
   }
   .heading h1 {
     font-size: 24px;
-    margin-top: 10px;
-  }
-  .heading > input {
-    font-size: 11px;
-    padding: 9px;
     margin-top: 10px;
   }
   .heading p {

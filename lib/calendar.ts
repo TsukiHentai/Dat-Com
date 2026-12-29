@@ -32,3 +32,22 @@ export function weekDates(monday: string) {
     throw new Error("Ngày đầu tuần phải là Thứ Hai");
   return Array.from({ length: 7 }, (_, index) => shiftIsoDate(monday, index));
 }
+
+export function monthStart(day: string) {
+  return day.slice(0, 7) + "-01";
+}
+
+export function shiftMonth(day: string, offset: number) {
+  const date = parseIsoDate(monthStart(day));
+  date.setUTCMonth(date.getUTCMonth() + offset);
+  return date.toISOString().slice(0, 10);
+}
+
+export function monthDays(month: string) {
+  const first = monthStart(month);
+  const count = Number(shiftIsoDate(shiftMonth(first, 1), -1).slice(-2));
+  return Array.from({ length: count }, (_, i) => shiftIsoDate(first, i));
+}
+
+export type MealDay = { quantity: number; diners: string[]; buyers: string[] };
+export type MonthlyMeals = Record<string, MealDay>;
