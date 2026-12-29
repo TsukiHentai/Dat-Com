@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState, useEffect, useCallback, useRef } from "react";
+import { startTransition, useState, useEffect, useCallback, useRef } from "react";
 import {
   Utensils,
   ClipboardList,
@@ -300,9 +300,12 @@ export default function Home() {
   useEffect(() => {
     const previous = previousItemsRef.current;
     const current = data?.items ?? [];
-    if (previous.length) {
+    if (previous.length && (
+      previous.length !== current.length ||
+      previous.some((item, i) => item.id !== current[i].id || item.sold_out !== current[i].sold_out)
+    )) {
+      const available = current.filter((item) => !item.sold_out);
       const remap = (id: string) => {
-        const available = current.filter((item) => !item.sold_out);
         if (available.some((item) => item.id === id)) return id;
         const oldItem = previous.find((item) => item.id === id);
         if (!oldItem) return null;
@@ -804,9 +807,10 @@ export default function Home() {
               key={label}
               aria-current={tab === label ? "page" : undefined}
               className={tab === label ? "active" : ""}
-              onClick={() =>
-                label === "Menu hôm nay" ? editMenu() : setTab(label)
-              }
+              onClick={() => startTransition(() => {
+                if (label === "Menu hôm nay") editMenu();
+                else setTab(label);
+              })}
             >
               <Icon size={20} />
               <span>{label}</span>
@@ -1871,7 +1875,7 @@ export default function Home() {
                   <h2>Lịch sử người lấy cơm</h2>
                   {data.history.length ? (
                     data.history.map((h) => (
-                      <div className="order-row" key={h.id}>
+                      <div className="order-row history-row" key={h.id}>
                         <span>{String(h.date).slice(0, 10)}</span>
                         <strong>{h.name}</strong>
                         <span className="pill">

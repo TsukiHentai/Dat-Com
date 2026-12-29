@@ -20,9 +20,6 @@
     font-size: 9px;
     padding: 6px 8px;
   }
-  .catalog-row {
-    grid-template-columns: 1fr 1fr;
-  }
 }
 .reopen-button {
   margin-top: 10px;
@@ -570,7 +567,12 @@ header {
   gap: 16px;
 }
 .food {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+  min-width: 0;
   text-align: left;
   padding: 0;
   overflow: hidden;
@@ -583,7 +585,7 @@ header {
   height: 145px;
   min-height: 145px;
   max-height: 145px;
-  aspect-ratio: 4 / 3;
+  width: 100%;
   min-width: 0;
   overflow: hidden;
   background: radial-gradient(ellipse at 45% 100%, #e9ddbf, #f8f2e4 70%);
@@ -649,6 +651,10 @@ header {
   transform: rotate(45deg) scale(1);
 }
 .food-info {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  overflow-wrap: anywhere;
   padding: 15px;
 }
 .food-info > small {
@@ -660,6 +666,9 @@ header {
   margin: 6px 0 13px;
 }
 .food-info > div {
+  margin-top: auto;
+  flex-wrap: wrap;
+  gap: 4px;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -928,6 +937,10 @@ header {
   white-space: nowrap;
   font-size: 11px;
 }
+.draft-row input[type="checkbox"] {
+  padding: 0;
+  margin: 0;
+}
 .draft-row .price-field {
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr);
@@ -1155,11 +1168,14 @@ header {
   font-size: 12px;
 }
 .schedule-day > header > span {
+  order: 2;
+  margin-left: auto;
   color: #858d80;
   font-size: 11px;
 }
 .schedule-day > header > em {
-  width: 100%;
+  order: 1;
+  white-space: nowrap;
   color: #bd6b2d;
   font-size: 9px;
   font-style: normal;
@@ -1406,6 +1422,7 @@ header {
 }
 .catalog-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 .catalog-row {
@@ -1472,9 +1489,24 @@ header {
     transform: translateY(5px);
   }
 }
-.tab-panel,
+/* Keep scrolling forms out of the animated layer. */
+.tab-panel > h2,
+.tab-panel > .section-heading,
+.tab-panel > .schedule-heading,
+.tab-panel > .banner h2,
+.more-grid > .editor:first-child > h2,
 .heading h1 {
   animation: reveal 220ms var(--ease-out);
+}
+.draft-row,
+.catalog-row,
+.today-order {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 110px;
+}
+.catalog-row,
+.today-order {
+  contain-intrinsic-block-size: auto 52px;
 }
 .member-picker-options,
 .total strong {
@@ -1654,7 +1686,65 @@ footer {
 }
 @media (min-width: 1500px) {
   .food-grid {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 581px) and (max-width: 1471px) {
+  .draft-row {
+    grid-template-columns: 24px 52px minmax(0, 1fr) minmax(0, 1fr) 24px 52px;
+    grid-template-areas:
+      "index thumb name name name name"
+      "category category category price price price"
+      "image image image standalone standalone standalone"
+      "image image image soldout soldout soldout"
+      "move move move remove remove remove";
+  }
+  .draft-thumb {
+    width: 52px;
+    height: 48px;
+  }
+  .draft-row .draft-standalone,
+  .draft-row .draft-sold-out {
+    justify-self: center;
+    width: 80px;
+    min-height: 28px;
+  }
+  .draft-row .image-field textarea {
+    min-height: 50px;
+  }
+  .catalog-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    contain-intrinsic-block-size: auto 112px;
+  }
+  .catalog-row strong {
+    grid-column: 1 / -1;
+  }
+}
+@media (min-width: 800px) and (max-width: 1471px) {
+  .draft-row {
+    grid-template-columns: 24px 52px minmax(0, 1fr) 98px 90px 40px 40px;
+    grid-template-areas:
+      "index thumb name category category move remove"
+      "image image image price price standalone standalone"
+      "image image image price price soldout soldout";
+  }
+}
+@media (max-width: 1471px) {
+  .draft-index { grid-area: index; }
+  .draft-thumb { grid-area: thumb; }
+  .draft-name { grid-area: name; }
+  .draft-category { grid-area: category; }
+  .image-field { grid-area: image; }
+  .price-field { grid-area: price; }
+  .draft-standalone { grid-area: standalone; }
+  .draft-sold-out { grid-area: soldout; }
+  .draft-move { grid-area: move; }
+  .draft-remove { grid-area: remove; }
+  .draft-row { contain-intrinsic-block-size: auto 156px; }
+}
+@media (min-width: 667px) and (max-width: 1300px) {
+  .schedule-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 1150px) {
@@ -1683,9 +1773,6 @@ footer {
   }
   .heading h1 {
     font-size: 25px;
-  }
-  .schedule-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 @media (max-width: 850px) {
@@ -1734,8 +1821,10 @@ footer {
   .more-grid {
     grid-template-columns: 1fr;
   }
+}
+@media (max-width: 666px) {
   .schedule-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 580px) {
@@ -1768,6 +1857,7 @@ footer {
   }
   nav span {
     display: block;
+    min-height: 2.3em;
     max-width: 100%;
     overflow-wrap: anywhere;
   }
@@ -1810,15 +1900,17 @@ footer {
     letter-spacing: 1px;
   }
   .stats {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
     margin-bottom: 18px;
   }
   .stat {
-    padding: 16px;
+    padding: clamp(10px, 3.5vw, 16px);
+    min-width: 0;
   }
   .stat > strong {
-    font-size: 25px;
+    font-size: clamp(18px, 5.7vw, 25px);
+    overflow-wrap: anywhere;
     margin: 10px 0 5px;
   }
   .stat > small {
@@ -1851,6 +1943,25 @@ footer {
   }
   .section-heading h2 {
     font-size: 16px;
+  }
+  .editor > .section-heading {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .history-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    font-size: 11px;
+  }
+  .history-row > strong {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .history-row .pill {
+    white-space: nowrap;
+  }
+  .meal-summary-row span {
+    overflow-wrap: anywhere;
   }
   .food-grid {
     gap: 12px;
@@ -1898,46 +2009,30 @@ footer {
     padding: 17px;
   }
   .draft-row {
-    display: grid;
-    grid-template-columns: 52px minmax(0, 1fr);
+    contain-intrinsic-block-size: auto 368px;
+    grid-template-columns: repeat(2, 52px minmax(0, 1fr));
     grid-template-areas:
-      "index name"
-      "thumb name"
-      "category category"
-      "image image"
-      "price price"
-      "standalone soldout"
-      "move remove";
+      "index name name name"
+      "thumb name name name"
+      "category category category category"
+      "image image image image"
+      "price price price price"
+      "standalone standalone soldout soldout"
+      "move move remove remove";
     align-items: center;
     gap: 8px;
     padding-bottom: 12px;
     border-bottom: 1px solid #eee;
   }
   .draft-index {
-    grid-area: index;
     color: #899283;
     font-size: 10px;
     text-align: center;
   }
   .draft-thumb {
-    grid-area: thumb;
     width: 52px;
     height: 52px;
   }
-  .draft-row > .draft-name {
-    grid-area: name;
-    min-width: 0;
-  }
-  .draft-row > .draft-category {
-    grid-area: category;
-    min-width: 0;
-  }
-  .draft-row .image-field { grid-area: image; }
-  .draft-row .price-field { grid-area: price; }
-  .draft-row .draft-standalone { grid-area: standalone; }
-  .draft-row .draft-sold-out { grid-area: soldout; }
-  .draft-row .draft-move { grid-area: move; }
-  .draft-row .draft-remove { grid-area: remove; }
   .draft-row .price-field { grid-template-columns: 36px minmax(0, 1fr); }
   .draft-row .draft-standalone,
   .draft-row .draft-sold-out {
@@ -1945,10 +2040,6 @@ footer {
     padding: 8px 4px;
     border: 1px solid #e8e9e1;
     border-radius: 9px;
-  }
-  .draft-row .draft-standalone input,
-  .draft-row .draft-sold-out input {
-    margin: 0;
   }
   .actions > label {
     flex: 1 1 150px;
@@ -1963,11 +2054,9 @@ footer {
     padding: 7px;
     font-size: 9px;
   }
-  .schedule-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .catalog-row {
     grid-template-columns: minmax(0, 1fr);
+    contain-intrinsic-block-size: auto 212px;
   }
   .schedule-heading {
     align-items: flex-start;
