@@ -1051,60 +1051,6 @@ export default function Home() {
                             ))}
                         </div>
                       )}
-                      <section className="today-orders card">
-                        <div className="section-heading">
-                          <h2>Đồng nghiệp đã đặt ({data.orders.length})</h2>
-                          <span className="muted">Bấm để chọn giống</span>
-                        </div>
-                        {data.orders.length === 0 ? (
-                          <p className="muted">Chưa có ai đặt cơm hôm nay.</p>
-                        ) : (
-                          data.orders.map((order) => (
-                            <div className="today-order" key={order.id}>
-                              <span className="avatar">{order.name[0]}</span>
-                              <div>
-                                <b>{order.name}</b>
-                                <small>
-                                  {order.portions
-                                    .map(
-                                      (portion) =>
-                                        `${portion.names?.join(" + ")} ×${portion.quantity}`,
-                                    )
-                                    .join("; ")}
-                                </small>
-                              </div>
-                              <button
-                                title="Chọn tổ hợp món này"
-                                disabled={
-                                  busy ||
-                                  menuLocked ||
-                                  !selectedMember
-                                }
-                                onClick={async () => {
-                                  if (!selectedMember) return;
-                                  if (
-                                    await run(
-                                      "order",
-                                      {
-                                        member: selectedMember.id,
-                                        portions: orderPortions(order.portions),
-                                      },
-                                      `Đã thêm món của ${order.name} vào đơn!`,
-                                    )
-                                  ) {
-                                    setCart([]);
-                                    setSelected([]);
-                                  }
-                                }}
-                              >
-                                {selectedMember
-                                  ? "Copy món vào đơn"
-                                  : "Chọn người trước"}
-                              </button>
-                            </div>
-                          ))
-                        )}
-                      </section>
                     </section>
                     <section className="basket card">
                       <h2>
@@ -1350,6 +1296,60 @@ export default function Home() {
                         Tối đa {data.settings.maxItems} món / suất. Giá suất là
                         giá cao nhất giữa giá mặc định và các món đã chọn.
                       </small>
+                      <section className="today-orders card">
+                        <div className="section-heading">
+                          <h2>Đồng nghiệp đã đặt ({data.orders.length})</h2>
+                          <span className="muted">Bấm để chọn giống</span>
+                        </div>
+                        {data.orders.length === 0 ? (
+                          <p className="muted">Chưa có ai đặt cơm hôm nay.</p>
+                        ) : (
+                          data.orders.map((order) => (
+                            <div className="today-order" key={order.id}>
+                              <span className="avatar">{order.name[0]}</span>
+                              <div>
+                                <b>{order.name}</b>
+                                <small>
+                                  {order.portions
+                                    .map(
+                                      (portion) =>
+                                        `${portion.names?.join(" + ")} ×${portion.quantity}`,
+                                    )
+                                    .join("; ")}
+                                </small>
+                              </div>
+                              <button
+                                title="Chọn tổ hợp món này"
+                                disabled={
+                                  busy ||
+                                  menuLocked ||
+                                  !selectedMember
+                                }
+                                onClick={async () => {
+                                  if (!selectedMember) return;
+                                  if (
+                                    await run(
+                                      "order",
+                                      {
+                                        member: selectedMember.id,
+                                        portions: orderPortions(order.portions),
+                                      },
+                                      `Đã thêm món của ${order.name} vào đơn!`,
+                                    )
+                                  ) {
+                                    setCart([]);
+                                    setSelected([]);
+                                  }
+                                }}
+                              >
+                                {selectedMember
+                                  ? "Copy món vào đơn"
+                                  : "Chọn người trước"}
+                              </button>
+                            </div>
+                          ))
+                        )}
+                      </section>
                     </section>
                   </div>
                 </>
