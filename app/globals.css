@@ -1428,7 +1428,7 @@ header {
 .catalog-row {
   display: grid;
   grid-template-columns:
-    minmax(0, 1.15fr) minmax(95px, 0.85fr) minmax(100px, 1fr)
+    minmax(0, 1.15fr) minmax(124px, 0.85fr) minmax(100px, 1fr)
     minmax(70px, 0.6fr) minmax(70px, auto);
   align-items: center;
   gap: 10px;
@@ -1439,6 +1439,105 @@ header {
 .catalog-row select {
   min-width: 0;
   padding: 8px 10px;
+}
+select.dish-category {
+  cursor: pointer;
+  font-weight: 500;
+  padding-right: 28px;
+}
+.dark .dish-category {
+  color-scheme: dark;
+  border-color: #526257;
+}
+select.dish-category:is(:hover, :focus, :open) {
+  border-color: #ed873f;
+}
+/* Keep the native picker when the browser cannot style its popup. */
+@supports (appearance: base-select) and selector(select::picker(select)) {
+  select.dish-category,
+  .dish-category::picker(select) {
+    appearance: base-select;
+  }
+  select.dish-category {
+    align-items: center;
+    gap: 6px;
+    background-image: none;
+    padding-right: 12px;
+  }
+  .dish-category::picker-icon {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border: solid #839082;
+    border-width: 0 1.5px 1.5px 0;
+    transform: translateY(-2px) rotate(45deg);
+  }
+  .dish-category:open::picker-icon {
+    border-color: #ed7828;
+    transform: translateY(2px) rotate(225deg);
+  }
+  .dish-category::picker(select) {
+    min-width: max(172px, anchor-size(width));
+    margin-block: 6px;
+    padding: 5px;
+    border: 1px solid #e4e6dd;
+    border-radius: 14px;
+    background: var(--card, #fff);
+    color: var(--fg, #28372e);
+    box-shadow: 0 8px 24px #26392f1c, 0 2px 6px #26392f0a;
+    overscroll-behavior: contain;
+  }
+  .dark .dish-category::picker(select) {
+    border-color: #526257;
+    box-shadow: 0 8px 24px #0004;
+  }
+  .dish-category option {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 42px;
+    padding: 9px 12px;
+    border-radius: 9px;
+    cursor: pointer;
+    transition: background-color 120ms ease;
+  }
+  .dish-category option::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--dot, #96a39b);
+  }
+  .dish-category option[value="Món chính"] { --dot: #ed802f; }
+  .dish-category option[value="Món phụ"] { --dot: #e3b049; }
+  .dish-category option[value="Món rau"] { --dot: #64a16d; }
+  .dish-category option[value="Món canh"] { --dot: #539cb6; }
+  .dish-category option[value="Tráng miệng"] { --dot: #be80ad; }
+  .dish-category option:hover {
+    background: #81917818;
+  }
+  .dish-category option:checked {
+    color: #ac4a0e;
+    background: #fff0e4;
+    font-weight: 600;
+  }
+  .dark .dish-category option:checked {
+    color: #ffbe86;
+    background: #553921;
+  }
+  .dish-category option::checkmark {
+    order: 1;
+    margin-left: auto;
+    font-size: 16px;
+  }
+  .dish-category option:focus-visible {
+    outline: 2px solid #ed873f;
+    outline-offset: -2px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .dish-category::picker-icon { transition: transform var(--feedback); }
+    .dish-category:open::picker(select) { animation: reveal var(--feedback); }
+  }
 }
 .catalog-row label {
   min-width: 0;

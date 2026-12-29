@@ -1459,7 +1459,7 @@ export default function Home() {
                         }
                       />
                       <select
-                        className="draft-category"
+                        className="draft-category dish-category"
                         aria-label={`Loại món: ${it.name || `món ${i + 1}`}`}
                         value={it.category}
                         onChange={(e) =>
@@ -1471,7 +1471,7 @@ export default function Home() {
                         }
                       >
                         {categories.map((c) => (
-                          <option key={c}>{c}</option>
+                          <option key={c} value={c}>{c}</option>
                         ))}
                       </select>
                       <label className="image-field">
@@ -2120,6 +2120,7 @@ export default function Home() {
                           <div className="catalog-row" key={dish.id}>
                             <strong>{dish.name}</strong>
                             <select
+                              className="dish-category"
                               aria-label={`Loại món: ${dish.name}`}
                               value={dish.category}
                               onChange={(e) =>
@@ -2127,7 +2128,7 @@ export default function Home() {
                               }
                             >
                               {categories.map((category) => (
-                                <option key={category}>{category}</option>
+                                <option key={category} value={category}>{category}</option>
                               ))}
                             </select>
                             <input
